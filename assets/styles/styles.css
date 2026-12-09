@@ -1,0 +1,241 @@
+
+/* =================================
+   AI E-COMMERCE ASSISTANT
+   Main Dashboard Theme
+================================= */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+:root {
+    --navy: #11182B;
+    --navy-light: #1D2942;
+    --primary: #7567E8;
+    --primary-light: #EEEAFE;
+    --lavender: #C5B8FF;
+    --background: #F6F7FC;
+    --card: #FFFFFF;
+    --text: #20243A;
+    --muted: #81869C;
+    --border: #E9EAF2;
+    --green: #159B70;
+}
+
+html, body, [class*="css"] {
+    font-family: 'Inter', sans-serif;
+}
+
+.stApp {
+    background: var(--background);
+    color: var(--text);
+}
+
+/* Main content */
+
+.block-container {
+    padding-top: 2rem;
+    padding-bottom: 3rem;
+    max-width: 1500px;
+}
+
+/* Sidebar */
+
+section[data-testid="stSidebar"] {
+    background: var(--navy);
+    border-right: 1px solid #29334B;
+}
+
+section[data-testid="stSidebar"] * {
+    color: #F5F5FF;
+}
+
+section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p {
+    color: #B9C0D5;
+}
+
+/* Buttons */
+
+.stButton > button {
+    border-radius: 10px;
+    border: none;
+    background: var(--primary);
+    color: white;
+    font-weight: 600;
+    padding: 0.55rem 1rem;
+    transition: 0.2s ease;
+}
+
+.stButton > button:hover {
+    background: #6254D4;
+    color: white;
+    border: none;
+}
+
+/* Inputs */
+
+.stTextInput input,
+.stTextArea textarea,
+.stSelectbox div[data-baseweb="select"] {
+    border-radius: 10px;
+}
+
+/* Cards */
+
+.product-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 18px;
+    margin-bottom: 12px;
+    box-shadow: 0 4px 16px rgba(25, 30, 65, 0.04);
+}
+
+.product-card h3 {
+    color: var(--text);
+    font-size: 17px;
+    margin-bottom: 7px;
+}
+
+.product-price {
+    color: var(--primary);
+    font-size: 23px;
+    font-weight: 800;
+}
+
+.muted-text {
+    color: var(--muted);
+    font-size: 13px;
+}
+
+/* Welcome banner */
+
+.hero-banner {
+    background: linear-gradient(120deg, #E9E4FF, #D8D0FF, #C8D8FF);
+    border-radius: 20px;
+    padding: 30px;
+    margin-bottom: 24px;
+}
+
+.hero-banner h1 {
+    color: #25234B;
+    font-size: 30px;
+    font-weight: 800;
+    margin-bottom: 8px;
+}
+
+.hero-banner p {
+    color: #555477;
+    font-size: 15px;
+}
+
+/* Section headings */
+
+.section-heading {
+    font-size: 21px;
+    font-weight: 750;
+    color: var(--text);
+    margin: 20px 0 12px 0;
+}
+
+/* Chat messages */
+
+.chat-user {
+    background: var(--primary-light);
+    border-radius: 14px 14px 3px 14px;
+    padding: 14px;
+    margin: 10px 0;
+}
+
+.chat-assistant {
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 14px 14px 14px 3px;
+    padding: 14px;
+    margin: 10px 0;
+}
+
+/* Comparison */
+
+.comparison-panel {
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 18px;
+}
+
+/* Footer */
+
+.footer-text {
+    color: var(--muted);
+    font-size: 12px;
+    text-align: center;
+    padding: 20px 0;
+}
+
+/* Hide Streamlit decoration */
+
+#MainMenu {
+    visibility: hidden;
+}
+
+footer {
+    visibility: hidden;
+}
+
+header[data-testid="stHeader"] {
+    background: transparent;
+}
+
+
+/* =================================
+   DASHBOARD REFINEMENTS
+================================= */
+
+/* Fix sidebar dropdown readability */
+
+section[data-testid="stSidebar"]
+div[data-baseweb="select"] > div {
+    background-color: #FFFFFF;
+    border-color: #D9DCE8;
+}
+
+section[data-testid="stSidebar"]
+div[data-baseweb="select"] * {
+    color: #20243A !important;
+}
+
+/* Equal-height product cards */
+
+.product-card {
+    min-height: 405px;
+    display: flex;
+    flex-direction: column;
+}
+
+/* Consistent product images */
+
+.product-card img {
+    height: 160px;
+    object-fit: contain;
+    margin-bottom: 12px;
+}
+
+/* Consistent product card spacing */
+
+.product-card h3 {
+    min-height: 42px;
+    line-height: 1.4;
+}
+
+/* Consistent comparison buttons */
+
+div[data-testid="stColumn"] .stButton {
+    margin-top: 0;
+}
+
+/* Better section spacing */
+
+.section-heading {
+    margin-top: 26px;
+    margin-bottom: 16px;
+}
+    
