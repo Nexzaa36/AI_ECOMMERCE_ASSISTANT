@@ -1,0 +1,171 @@
+Project roadmap
+Overall development plan
+10 phases
+
+
+
+Current stage: Project structure created. Implementation not started.
+
+Phase 1 — Project foundation
+First priority
+Files: app.py, config.py, requirements.txt, .env, .gitignore
+
+Tasks:
+- Activate Python virtual environment.
+- Install required packages.
+- Configure Streamlit.
+- Set up environment variables.
+- Configure logging and basic error handling.
+- Create the application entry point.
+Deliverable: A working Streamlit application running locally.
+Phase 2 — UI development
+Files: ui.py, assets/styles/styles.css, assets/images/
+
+We'll recreate your reference design.
+
+
+
+
+
+
+
+
+ecwid.com
+
+
+Tasks:
+1. Dark navy sidebar and navigation.
+2. Lavender gradient welcome banner.
+3. Chat interface with user and AI messages.
+4. Product recommendation cards.
+5. Product comparison panel.
+6. Category, brand and price filters.
+7. Responsive layout for different screen sizes.
+8. Project overview and About section.
+Deliverable: A complete-looking dashboard using sample product data, even before AI and MongoDB integration.
+Phase 3 — Product dataset
+Files: data/raw/, data/processed/products.csv, product_service.py
+
+Tasks:
+- Collect 100–150 consumer electronics products.
+- Categories: laptops, smartphones, headphones and earbuds.
+- Collect product names, brands, prices, specifications and ratings.
+- Clean missing or inconsistent information.
+- Validate product records.
+- Prepare the final CSV dataset.
+Deliverable: A structured and validated product catalogue.
+Phase 4 — MongoDB integration
+File: database.py
+
+Tasks:
+- Create MongoDB Atlas account and cluster.
+- Configure secure connection.
+- Create product collection.
+- Import catalogue.
+- Implement product insertion, retrieval and filtering.
+- Add appropriate indexes.
+- Handle database connection failures.
+Deliverable: Products loaded and retrieved from MongoDB Atlas.
+Phase 5 — Recommendation engine
+File: recommendation.py
+
+This is one of the most important parts of our project.
+
+Tasks:
+- Extract budget requirements.
+- Filter by category and brand.
+- Filter by RAM, storage and processor.
+- Apply weighted product scoring.
+- Implement TF-IDF.
+- Implement cosine similarity.
+- Return the top matching products.
+Example:
+
+User query:
+I need a laptop under ₹60,000 for programming, with at least 16 GB RAM and good battery life.
+
+The engine should:
+1. Identify laptop category.
+2. Set maximum budget to ₹60,000.
+3. Require at least 16 GB RAM.
+4. Consider programming suitability.
+5. Rank matching products.
+6. Return the best recommendations.
+Deliverable: A working recommendation engine without depending on an LLM.
+Phase 6 — Hugging Face AI integration
+File: ai_service.py
+
+Tasks:
+- Select a suitable hosted model/provider.
+- Configure API access securely.
+- Create requirement-extraction prompts.
+- Extract structured JSON from user queries.
+- Validate AI-generated requirements.
+- Handle API errors and timeouts.
+- Add deterministic Python fallback.
+Deliverable: An AI assistant that understands natural-language shopping requests.
+
+Important: We will not depend on paid inference to keep the project working. Hosted free inference availability can change, so the Python fallback must always work.
+Phase 7 — Complete AI shopping assistant
+Files: app.py, ui.py, ai_service.py, recommendation.py, product_service.py
+
+Now we'll connect everything.
+
+Workflow:
+User enters a shopping query
+
+AI understands requirements
+
+Recommendation engine searches and ranks
+
+MongoDB provides actual product data
+
+UI displays recommendations and explanations
+
+
+Additional functionality:
+- Ask follow-up questions.
+- Compare two or more products.
+- View product details.
+- Explain why a product was recommended.
+- Change filters and refine recommendations.
+Phase 8 — Testing and evaluation
+Files: tests/
+Test file	What we'll test
+test_ai.py	AI responses and fallback
+test_database.py	MongoDB operations
+test_products.py	Product validation
+test_recommendation.py	Filtering and ranking
+
+We'll also test:
+- No matching products.
+- Budget below the cheapest product.
+- Missing requirements.
+- Invalid AI output.
+- MongoDB unavailable.
+- Hugging Face unavailable.
+We'll measure recommendation quality using Precision@K and response time.
+Phase 9 — Cloud deployment
+Platform: Streamlit Community Cloud + MongoDB Atlas.
+
+Tasks:
+- Upload project to GitHub.
+- Configure deployment secrets.
+- Deploy the application.
+- Test from another laptop.
+- Test without local GPU or model installation.
+- Verify the AI fallback works.
+- Check resource and performance limits.
+Deliverable: A publicly accessible project demonstration.
+Phase 10 — College submission and presentation
+Tasks:
+- Project abstract.
+- Problem statement.
+- Objectives.
+- System architecture diagram.
+- Use-case diagram.
+- Data-flow diagram.
+- Technology explanation.
+- Testing results.
+- Limitations and future scope.
+- PPT and demonstration script.
