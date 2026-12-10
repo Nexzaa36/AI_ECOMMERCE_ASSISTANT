@@ -1,0 +1,4 @@
+﻿source_dataset,category,total_products,missing_brand,missing_product_url,missing_price_inr
+electronics_catalogue_final.csv,Audio,638,129,0,638
+electronics_catalogue_final.csv,Smartphone,336,38,0,336
+laptops.csv,Laptop,6934,0,6934,6934
