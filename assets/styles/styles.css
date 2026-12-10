@@ -192,3 +192,166 @@ section[data-testid="stSidebar"] [data-testid="stSelectbox"] svg{color:#16203A !
 section[data-testid="stSidebar"] div[role="radiogroup"]{width:100%;}
 section[data-testid="stSidebar"] label[data-testid="stRadioOption"]{display:flex;box-sizing:border-box;}
 section[data-testid="stSidebar"] label[data-testid="stRadioOption"] > div{width:100%;}
+
+
+/* ==========================================
+   CHAT-FIRST SHOPMATE AI
+========================================== */
+
+.hero {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: linear-gradient(110deg, #E8E4FF, #D9DDFF, #C9DBFF);
+    border-radius: 18px;
+    padding: 25px 30px;
+    margin-bottom: 22px;
+    min-height: 125px;
+}
+
+.hero .ttl {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+}
+
+.hero .spark {
+    font-size: 36px;
+}
+
+.hero .hh {
+    font-size: 27px;
+    font-weight: 800;
+    color: #1C2146;
+}
+
+.hero .hp {
+    font-size: 14px;
+    color: #454B70;
+}
+
+.hero-art {
+    font-size: 65px;
+}
+
+.chat-intro {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    background: #FFFFFF;
+    border: 1px solid var(--border);
+    padding: 15px 18px;
+    border-radius: 13px;
+    margin: 15px 0 20px;
+}
+
+.chat-intro > span {
+    font-size: 27px;
+}
+
+.chat-intro b {
+    color: var(--text);
+    font-size: 15px;
+}
+
+.chat-intro p {
+    margin: 3px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+/* Chat area */
+
+div[data-testid="stChatMessage"] {
+    border-radius: 14px;
+    padding: 12px;
+    margin-bottom: 12px;
+}
+
+div[data-testid="stChatInput"] {
+    border: 1px solid #D9DEEF;
+    border-radius: 15px;
+    background: #FFFFFF;
+    box-shadow: 0 3px 12px rgba(25, 40, 90, .05);
+}
+
+div[data-testid="stChatInput"]:focus-within {
+    border-color: var(--blue);
+    box-shadow: 0 0 0 2px rgba(47, 107, 255, .10);
+}
+
+/* Product cards inside chat */
+
+.chat-product-card {
+    min-height: 340px;
+    margin-top: 10px;
+    display: flex;
+    flex-direction: column;
+}
+
+.chat-product-card img {
+    height: 125px;
+    object-fit: contain;
+}
+
+.chat-product-card h4 {
+    min-height: 42px;
+    line-height: 1.35;
+}
+
+.chat-product-card .price {
+    color: var(--blue);
+    font-size: 21px;
+    font-weight: 800;
+}
+
+.chat-product-card .product-description {
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.5;
+    margin-top: auto;
+    padding-top: 8px;
+}
+
+/* Comparison table */
+
+div[data-testid="stDataFrame"] {
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+/* Sidebar status */
+
+.status-warn {
+    margin: 8px 0;
+    padding: 8px 10px;
+    background: rgba(255, 255, 255, .07);
+    border-radius: 8px;
+}
+
+/* Mobile layout */
+
+@media (max-width: 768px) {
+    .hero {
+        padding: 18px;
+        min-height: auto;
+    }
+
+    .hero .hh {
+        font-size: 21px;
+    }
+
+    .hero .hp {
+        font-size: 13px;
+    }
+
+    .hero-art {
+        display: none;
+    }
+
+    .chat-product-card {
+        min-height: auto;
+    }
+}
