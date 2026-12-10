@@ -1,0 +1,194 @@
+/* =========================================================
+   SHOPMATE AI  -  dashboard theme (matches reference image)
+========================================================= */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+:root{
+  --navy:#14214D; --navy-2:#0E1838; --blue:#2F6BFF; --blue-d:#2057E0;
+  --bg:#F2F4FB; --card:#fff; --text:#16203A; --muted:#6E7690;
+  --border:#E4E8F3; --green:#1E9E5A; --green-bg:#E8F7EE;
+}
+html, body, [class*="css"]{font-family:'Inter',sans-serif;}
+.stApp{background:var(--bg);color:var(--text);}
+.block-container{padding:1.4rem 1.6rem 2rem;max-width:1500px;}
+#MainMenu,footer{visibility:hidden;}
+header[data-testid="stHeader"]{background:transparent;}
+
+/* ---------- Sidebar ---------- */
+section[data-testid="stSidebar"]{
+  background:linear-gradient(180deg,var(--navy) 0%,var(--navy-2) 100%);
+  border-right:none;
+}
+section[data-testid="stSidebar"] *{color:#EEF1FF;}
+section[data-testid="stSidebar"] hr{border-color:#2A3A6E;margin:.9rem 0;}
+.brand{padding:6px 2px 4px;}
+.brand .logo{font-size:46px;line-height:1;margin-bottom:6px;}
+.brand .bh{font-size:25px;font-weight:800;margin:0;color:#fff;}
+.brand .sub{font-size:13px;font-weight:600;color:#fff;margin-top:2px;}
+.brand .tag{font-size:12.5px;color:#B8C3E8;margin-top:8px;}
+
+/* nav radio -> pill buttons */
+section[data-testid="stSidebar"] div[role="radiogroup"]{gap:6px;}
+section[data-testid="stSidebar"] div[role="radiogroup"] > label{
+  padding:11px 14px;border-radius:10px;width:100%;cursor:pointer;transition:.15s;
+}
+section[data-testid="stSidebar"] div[role="radiogroup"] label > div:first-child{display:none !important;}
+section[data-testid="stSidebar"] div[role="radiogroup"] label [data-baseweb="radio"] > div:first-child{display:none !important;}
+section[data-testid="stSidebar"] div[role="radiogroup"] > label:hover{background:rgba(255,255,255,.08);}
+section[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked){
+  background:var(--blue);box-shadow:0 6px 16px rgba(47,107,255,.35);
+}
+section[data-testid="stSidebar"] div[role="radiogroup"] p{font-size:15px;font-weight:600;}
+section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] p{
+  font-size:13px;font-weight:600;color:#DDE3FA;
+}
+.side-title{font-size:19px;font-weight:700;color:#fff;margin:2px 0 6px;}
+section[data-testid="stSidebar"] div[data-baseweb="select"] > div{
+  background:rgba(255,255,255,.96);border-radius:9px;border:none;
+}
+section[data-testid="stSidebar"] div[data-baseweb="select"] *{color:#16203A !important;-webkit-text-fill-color:#16203A !important;}
+section[data-testid="stSidebar"] div[data-baseweb="select"] svg{fill:#16203A !important;}
+.status-ok{color:#4ADE80;font-size:13px;font-weight:600;}
+.status-warn{color:#FACC15;font-size:13px;font-weight:600;}
+
+/* ---------- Buttons ---------- */
+.stButton > button{
+  border-radius:9px;border:1px solid transparent;background:var(--blue);color:#fff;
+  font-weight:600;padding:.55rem 1rem;transition:.15s;
+}
+.stButton > button:hover{background:var(--blue-d);color:#fff;border-color:transparent;}
+.stButton > button p{color:#fff !important;}
+section[data-testid="stMain"] button[data-testid="stBaseButton-secondary"]{
+  background:#EAF0FF;border:1px solid #CFDCFF;
+}
+section[data-testid="stMain"] button[data-testid="stBaseButton-secondary"] p{color:var(--blue) !important;}
+section[data-testid="stMain"] button[data-testid="stBaseButton-secondary"]:hover{background:#DCE7FF;}
+
+/* ---------- Top hero row ---------- */
+.topbar{display:flex;gap:16px;align-items:flex-start;margin-bottom:18px;}
+.hero{
+  flex:1;display:flex;align-items:center;justify-content:space-between;overflow:hidden;
+  background:linear-gradient(110deg,#E8E4FF 0%,#D9DDFF 45%,#C9DBFF 100%);
+  border-radius:18px;padding:22px 30px;min-height:130px;
+}
+.hero .ttl{display:flex;gap:16px;align-items:center;}
+.hero .spark{font-size:38px;}
+.hero .hh{font-size:28px;font-weight:800;color:#1C2146;margin:0 0 6px;}
+.hero .hp{font-size:15.5px;color:#2B3157;margin:0;}
+.hero svg{height:110px;flex-shrink:0;}
+.pill-hf{
+  background:#E3F5E8;border:1px solid #C9EAD3;color:#14532D;font-size:12.5px;font-weight:700;
+  padding:7px 14px;border-radius:999px;white-space:nowrap;
+}
+
+/* ---------- Chat bubbles ---------- */
+.msg{display:flex;gap:14px;align-items:center;margin:6px 0 14px;}
+.avatar{
+  width:46px;height:46px;border-radius:50%;background:var(--blue);color:#fff;
+  display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0;
+}
+.bubble{background:#E9EDF9;border-radius:14px;padding:12px 20px;font-size:15.5px;color:#1B2340;}
+.bubble.plain{background:transparent;padding-left:4px;font-weight:500;}
+.st-key-assistant_block{
+  background:#EEF1FA;border-radius:16px;padding:16px 16px 10px;
+}
+
+/* ---------- Product cards ---------- */
+.pcard{
+  background:#fff;border:1px solid var(--border);border-radius:14px;padding:12px 14px 14px;
+  box-shadow:0 3px 12px rgba(25,40,90,.05);height:100%;box-sizing:border-box;
+}
+.pcard img{width:100%;height:135px;object-fit:contain;margin-bottom:6px;}
+.pcard h4{font-size:16px;font-weight:700;margin:4px 0 6px;color:var(--text);}
+.pcard .price{font-size:21px;font-weight:800;color:var(--text);}
+.badge-bv{
+  background:#D8F3E1;color:#14733C;font-size:11.5px;font-weight:700;
+  padding:2px 9px;border-radius:999px;margin-left:8px;vertical-align:middle;
+}
+.pcard .rate{font-size:13px;color:#4B5370;margin:6px 0 8px;}
+.pcard .rate b{color:#F5A200;}
+.pcard ul{list-style:none;padding:0;margin:0 0 10px;}
+.pcard li{font-size:13px;color:#2E3654;padding:2px 0;}
+.pcard li:before{content:"\2713";color:var(--green);font-weight:800;margin-right:8px;}
+.pcard .muted{font-size:12.5px;color:var(--muted);margin:2px 0;}
+.viewbtn{
+  display:block;text-align:center;background:#EAF0FF;border:1px solid #D3E0FF;color:var(--blue);
+  font-weight:700;font-size:13.5px;padding:7px;border-radius:8px;
+}
+.why{
+  display:flex;gap:12px;align-items:center;background:var(--green-bg);
+  border:1px solid #BFE6CE;border-radius:12px;padding:10px 14px;margin:6px 0 4px;
+}
+.why .ok{
+  width:30px;height:30px;border-radius:50%;background:var(--green);color:#fff;
+  display:flex;align-items:center;justify-content:center;font-weight:800;flex-shrink:0;
+}
+.why b{display:block;font-size:14.5px;color:#14532D;}
+.why span{font-size:13.5px;color:#1F3B2C;}
+
+/* ---------- Compare panel ---------- */
+.cmp{background:#fff;border:1px solid var(--border);border-radius:14px;padding:14px;}
+.cmp .ch{font-size:18px;font-weight:800;margin:0 0 12px;display:flex;justify-content:space-between;}
+.cmp .ch i{font-style:normal;color:var(--muted);font-weight:500;}
+.cmp table{width:100%;border-collapse:collapse;font-size:13.5px;}
+.cmp th{font-weight:700;text-align:left;vertical-align:top;padding:6px 4px;border-left:1px solid var(--border);}
+.cmp th img{width:100%;height:70px;object-fit:contain;margin:6px 0;}
+.cmp th .p{display:block;text-align:center;font-size:15px;font-weight:800;margin-top:4px;}
+.cmp td{padding:10px 4px;border-top:1px solid var(--border);text-align:center;}
+.cmp td:first-child{text-align:left;color:#3A425E;font-size:13px;}
+.cmp .star{color:#F5A200;}
+
+/* ---------- Bottom info strip ---------- */
+.strip{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:14px;margin-top:22px;}
+.scard{background:#F4F7FF;border:1px solid var(--border);border-radius:14px;padding:16px 18px;}
+.scard h4{font-size:17px;font-weight:800;margin:0 0 8px;color:#1B2340;}
+.scard p{font-size:13.5px;color:#3A425E;margin:0 0 10px;}
+.chip{display:inline-block;background:#DCE8FF;color:#1F4FD0;font-weight:700;font-size:13.5px;padding:7px 16px;border-radius:999px;}
+.arch{display:flex;align-items:center;justify-content:space-between;text-align:center;font-size:12.5px;gap:4px;}
+.arch .n{font-size:30px;display:block;}
+.arch .a{color:#6E7690;font-size:20px;}
+.arch small{display:block;color:var(--muted);}
+.okline{text-align:center;font-size:12px;color:#14532D;margin-top:8px;font-weight:600;}
+.pc{display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:13px;}
+.pc b.g{color:var(--green);} .pc b.r{color:#D83A3A;}
+.pc div{padding:2px 0;}
+.pcwrap{background:linear-gradient(90deg,#F4F7FF 55%,#FFF1F1 100%);}
+
+/* ---------- Misc ---------- */
+.section-heading{font-size:21px;font-weight:800;margin:22px 0 14px;}
+.footer-text{color:var(--muted);font-size:12px;text-align:center;padding:16px 0;}
+div[data-testid="stChatInput"]{border-radius:999px;border:1px solid var(--border);background:#fff;}
+
+@media (max-width:992px){
+  .strip{grid-template-columns:1fr;}
+  .hero svg{display:none;}
+  .topbar{flex-direction:column;}
+}
+@media (max-width:640px){
+  .hero .hh{font-size:21px;} .hero{padding:18px;}
+}
+
+/* --- Streamlit >=1.4x (react-aria) selector fixes --- */
+label[data-testid="stRadioOption"] > div > div:first-child{display:none !important;}
+section[data-testid="stSidebar"] label[data-testid="stRadioOption"]{
+  padding:11px 14px;border-radius:10px;width:100%;transition:.15s;
+}
+section[data-testid="stSidebar"] label[data-testid="stRadioOption"]:hover{background:rgba(255,255,255,.08);}
+section[data-testid="stSidebar"] label[data-testid="stRadioOption"][data-selected="true"]{
+  background:var(--blue);box-shadow:0 6px 16px rgba(47,107,255,.35);
+}
+section[data-testid="stSidebar"] [data-testid="stSelectbox"] [role="group"]{
+  background:#fff !important;border-radius:9px;
+}
+section[data-testid="stSidebar"] [data-testid="stSelectbox"] input{
+  color:#16203A !important;-webkit-text-fill-color:#16203A !important;background:#fff !important;
+}
+section[data-testid="stSidebar"] [data-testid="stSelectbox"] svg{color:#16203A !important;fill:#16203A !important;}
+.stApp button[data-testid="stBaseButton-secondary"]{
+  background:#EAF0FF !important;border:1px solid #CFDCFF !important;
+}
+.stApp button[data-testid="stBaseButton-secondary"] *{color:#2F6BFF !important;font-weight:600;}
+.stApp button[data-testid="stBaseButton-secondary"]:hover{background:#DCE7FF !important;}
+section[data-testid="stSidebar"] div[role="radiogroup"]{width:100%;}
+section[data-testid="stSidebar"] label[data-testid="stRadioOption"]{display:flex;box-sizing:border-box;}
+section[data-testid="stSidebar"] label[data-testid="stRadioOption"] > div{width:100%;}
