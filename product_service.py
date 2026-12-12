@@ -137,13 +137,12 @@ class ProductService:
             )
             .fillna("")
             .astype(str)
+            .str.strip()
             .str.lower()
         )
 
-        current_is_verified = verification.str.contains(
-            "verified",
-            regex=False
-        )
+        # Accept only an explicitly verified current INR price.
+        current_is_verified = verification.eq("verified_current")
 
         effective_prices = current_prices.where(
             current_is_verified
@@ -301,26 +300,20 @@ class ProductService:
                 )
             ]
 
+        # Apply budget filtering while preserving original catalogue indices.
         if budget_inr is not None:
 
             priced_products = self._get_effective_inr_prices()
 
-            candidates = candidates[
-                candidates.index.isin(priced_products.index)
-            ]
+            price_lookup = priced_products.set_index("product_id")
 
-            candidates = candidates.merge(
-                priced_products[
-                    ["matched_price_inr", "price_type"]
-                ],
-                left_index=True,
-                right_index=True,
-                how="left"
+            candidate_prices = candidates["product_id"].map(
+                price_lookup["matched_price_inr"]
             )
 
             candidates = candidates[
-                candidates["matched_price_inr"].notna()
-                & (candidates["matched_price_inr"] <= budget_inr)
+                candidate_prices.notna()
+                & (candidate_prices <= budget_inr)
             ]
 
         if candidates.empty:
@@ -336,17 +329,17 @@ class ProductService:
         if results.empty:
             return results
 
-        if budget_inr is None:
-            price_data = self._get_effective_inr_prices()
+        # Attach price metadata using product_id because the
+        # recommender resets its result index.
+        price_data = self._get_effective_inr_prices()[
+            ["product_id", "matched_price_inr", "price_type"]
+        ]
 
-            results = results.merge(
-                price_data[
-                    ["matched_price_inr", "price_type"]
-                ],
-                left_index=True,
-                right_index=True,
-                how="left"
-            )
+        results = results.merge(
+            price_data,
+            on="product_id",
+            how="left"
+        )
 
         return results.reset_index(drop=True)
 
