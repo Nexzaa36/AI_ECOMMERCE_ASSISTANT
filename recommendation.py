@@ -591,11 +591,20 @@ class ProductRecommender:
     # USE-CASE PREFERENCE DETECTION
     # ========================================================
 
+    
     @staticmethod
     def _extract_use_case_preferences(query: str) -> dict:
         """Detect use cases requested in natural language."""
 
         text = query.lower()
+
+        light_gaming = bool(
+            re.search(
+                r"\b(light gaming|casual gaming|casual games|"
+                r"light games|games casually)\b",
+                text
+            )
+        )
 
         return {
             "programming": bool(
@@ -610,140 +619,9 @@ class ProductRecommender:
             "gaming": bool(
                 re.search(r"\b(gaming|game|gamer)\b", text)
             ),
+            "light_gaming": light_gaming,
         }
-
-    # ========================================================
-    # PROCESSOR SUITABILITY
-    # ========================================================
-
-    @staticmethod
     
-    @staticmethod
-    def _get_processor_score(value) -> float:
-        """Estimate processor suitability using family and generation."""
-
-        if pd.isna(value):
-            return 0.0
-
-        text = str(value).lower()
-
-        if "celeron" in text or "atom" in text:
-            return 0.15
-
-        if "pentium" in text:
-            return 0.25
-
-        # Intel Core Ultra
-        ultra = re.search(r"\bultra\s*([579])\b", text)
-
-        if ultra:
-            return {
-                "5": 0.75,
-                "7": 0.88,
-                "9": 0.98,
-            }[ultra.group(1)]
-
-        # Intel Core i-series
-        intel = re.search(
-            r"\b(?:core\s*)?i([3579])\b",
-            text
-        )
-
-        if intel:
-            tier = {
-                "3": 0.40,
-                "5": 0.60,
-                "7": 0.78,
-                "9": 0.90,
-            }[intel.group(1)]
-
-            model = re.search(
-                r"\bi[3579]\s*(\d{3,5})",
-                text
-            )
-
-            if not model:
-                return 0.50
-
-            number = model.group(1)
-
-            if len(number) >= 4:
-                generation = int(number[:2])
-            else:
-                generation = int(number[0])
-
-            generation_scores = {
-                3: 0.25,
-                4: 0.30,
-                5: 0.35,
-                6: 0.40,
-                7: 0.45,
-                8: 0.50,
-                9: 0.55,
-                10: 0.65,
-                11: 0.72,
-                12: 0.82,
-                13: 0.90,
-                14: 0.95,
-            }
-
-            generation_score = generation_scores.get(
-                generation,
-                0.50
-            )
-
-            return (
-                tier * 0.45
-                + generation_score * 0.55
-            )
-
-        # AMD Ryzen
-        ryzen = re.search(
-            r"\bryzen\s*([3579])\b",
-            text
-        )
-
-        if ryzen:
-            tier = {
-                "3": 0.40,
-                "5": 0.62,
-                "7": 0.80,
-                "9": 0.92,
-            }[ryzen.group(1)]
-
-            model = re.search(
-                r"\bryzen\s*[3579]\s+(\d{4,5})",
-                text
-            )
-
-            if not model:
-                return 0.50
-
-            generation = int(model.group(1)[0])
-
-            generation_scores = {
-                3: 0.35,
-                4: 0.45,
-                5: 0.60,
-                6: 0.70,
-                7: 0.82,
-                8: 0.90,
-                9: 0.95,
-            }
-
-            generation_score = generation_scores.get(
-                generation,
-                0.50
-            )
-
-            return (
-                tier * 0.45
-                + generation_score * 0.55
-            )
-
-        return 0.30
-
-
     # ========================================================
     # RAM SUITABILITY
     # ========================================================
@@ -772,42 +650,136 @@ class ProductRecommender:
     # GRAPHICS SUITABILITY
     # ========================================================
 
+
     @staticmethod
-    
-    @staticmethod
-    def _get_graphics_score(value) -> float:
-        """Estimate graphics suitability using GPU model."""
+    def _get_processor_score(value) -> float:
+        """Estimate processor suitability using family and generation."""
 
         if pd.isna(value):
             return 0.0
 
         text = str(value).lower()
 
-        # Integrated graphics
-        if "integrated" in text and not any(
-            keyword in text
-            for keyword in ["radeon rx", "arc"]
-        ):
-            return 0.10
+        if "celeron" in text or "atom" in text:
+            return 0.15
 
-        # NVIDIA RTX model-specific scoring
+        if "pentium" in text:
+            return 0.25
+
+        # Intel Core Ultra
+        ultra = re.search(r"\bultra\s*([579])\b", text)
+
+        if ultra:
+            return {
+                "5": 0.75,
+                "7": 0.88,
+                "9": 0.98,
+            }[ultra.group(1)]
+
+        # Intel Core i-series
+        intel = re.search(r"\b(?:core\s*)?i([3579])\b", text)
+
+        if intel:
+            tier = {
+                "3": 0.40,
+                "5": 0.60,
+                "7": 0.78,
+                "9": 0.90,
+            }[intel.group(1)]
+
+            model = re.search(r"\bi[3579]\s*(\d{3,5})", text)
+
+            if not model:
+                return 0.50
+
+            number = model.group(1)
+
+            # 10th–14th generation Intel processors
+            if number.startswith(("10", "11", "12", "13", "14")):
+                generation = int(number[:2])
+            else:
+                # Older Intel models: 3210M, 8950HK, 9750H
+                generation = int(number[0])
+
+            generation_scores = {
+                3: 0.25,
+                4: 0.30,
+                5: 0.35,
+                6: 0.40,
+                7: 0.45,
+                8: 0.50,
+                9: 0.55,
+                10: 0.65,
+                11: 0.72,
+                12: 0.82,
+                13: 0.90,
+                14: 0.95,
+            }
+
+            generation_score = generation_scores.get(generation, 0.50)
+
+            return tier * 0.45 + generation_score * 0.55
+
+        # AMD Ryzen
+        ryzen = re.search(r"\bryzen\s*([3579])\b", text)
+
+        if ryzen:
+            tier = {
+                "3": 0.40,
+                "5": 0.62,
+                "7": 0.80,
+                "9": 0.92,
+            }[ryzen.group(1)]
+
+            model = re.search(r"\bryzen\s*[3579]\s+(\d{4,5})", text)
+
+            if not model:
+                return 0.50
+
+            generation = int(model.group(1)[0])
+
+            generation_scores = {
+                3: 0.35,
+                4: 0.45,
+                5: 0.60,
+                6: 0.70,
+                7: 0.82,
+                8: 0.90,
+                9: 0.95,
+            }
+
+            generation_score = generation_scores.get(generation, 0.50)
+
+            return tier * 0.45 + generation_score * 0.55
+
+        return 0.30
+
+
+    @staticmethod
+    def _get_graphics_score(value) -> float:
+        """Estimate graphics suitability using GPU family and model."""
+
+        if pd.isna(value):
+            return 0.0
+
+        text = str(value).lower()
+
+        # NVIDIA RTX graphics
         rtx = re.search(r"\brtx\s*(\d{4})\b", text)
 
         if rtx:
             model = int(rtx.group(1))
 
-            gpu_scores = {
+            rtx_scores = {
                 2050: 0.42,
                 2060: 0.50,
                 2070: 0.58,
                 2080: 0.65,
-
                 3050: 0.55,
                 3060: 0.65,
                 3070: 0.72,
                 3080: 0.80,
                 3090: 0.85,
-
                 4050: 0.70,
                 4060: 0.80,
                 4070: 0.88,
@@ -815,45 +787,136 @@ class ProductRecommender:
                 4090: 1.00,
             }
 
-            return gpu_scores.get(model, 0.45)
+            return rtx_scores.get(model, 0.45)
 
-        # NVIDIA GTX model-specific scoring
+        # NVIDIA GTX graphics
         gtx = re.search(r"\bgtx\s*(\d{3,4})\b", text)
 
         if gtx:
             model = int(gtx.group(1))
 
-            gpu_scores = {
-                1050: 0.25,
+            gtx_scores = {
                 1050: 0.25,
                 1060: 0.32,
                 1070: 0.40,
                 1080: 0.45,
                 1650: 0.42,
                 1660: 0.50,
-                1660: 0.50,
             }
 
-            return gpu_scores.get(model, 0.30)
+            return gtx_scores.get(model, 0.30)
 
-        # AMD and Intel dedicated graphics
+        # NVIDIA GT graphics (including GT 650M / GT 750M)
+        gt = re.search(r"\bgt\s*(\d{3,4})(?:m)?\b", text)
+
+        if gt:
+            model = int(gt.group(1))
+
+            if model >= 700:
+                return 0.18
+            elif model >= 600:
+                return 0.12
+
+            return 0.08
+
+        # NVIDIA MX graphics
+        if re.search(r"\bmx\d+\b", text):
+            return 0.20
+
+        # AMD Radeon RX graphics
         if "radeon rx" in text:
             return 0.50
 
-        if re.search(r"\barc\b", text):
+        # Intel Arc graphics
+        if "intel arc" in text:
             return 0.55
 
-        # Older NVIDIA MX graphics
-        if re.search(r"\bmx\s*\d{3}\b", text):
-            return 0.20
+        # Integrated graphics
+        if "integrated" in text:
+            return 0.10
 
         return 0.0
 
+    @staticmethod
+    def _get_light_gaming_graphics_score(value) -> float:
+        """Estimate GPU suitability for casual and light gaming."""
 
-    # ========================================================
+        if pd.isna(value):
+            return 0.0
+
+        text = str(value).lower()
+
+        # NVIDIA RTX
+        rtx = re.search(r"\brtx\s*(\d{4})\b", text)
+
+        if rtx:
+            model = int(rtx.group(1))
+
+            scores = {
+                2050: 0.95,
+                2060: 0.90,
+                2070: 0.75,
+                2080: 0.65,
+                3050: 1.00,
+                3060: 0.90,
+                3070: 0.75,
+                3080: 0.60,
+                3090: 0.50,
+                4050: 0.95,
+                4060: 0.80,
+                4070: 0.65,
+                4080: 0.45,
+                4090: 0.35,
+            }
+
+            return scores.get(model, 0.60)
+
+        # NVIDIA GTX
+        gtx = re.search(r"\bgtx\s*(\d{3,4})\b", text)
+
+        if gtx:
+            model = int(gtx.group(1))
+
+            scores = {
+                1050: 0.65,
+                1060: 0.85,
+                1070: 0.75,
+                1080: 0.65,
+                1650: 0.95,
+                1660: 0.90,
+            }
+
+            return scores.get(model, 0.60)
+
+        # NVIDIA GT
+        gt = re.search(r"\bgt\s*(\d{3,4})(?:m)?\b", text)
+
+        if gt:
+            return 0.35
+
+        # NVIDIA MX
+        if re.search(r"\bmx\d+\b", text):
+            return 0.45
+
+        # AMD Radeon RX
+        if "radeon rx" in text:
+            return 0.75
+
+        # Intel Arc
+        if "intel arc" in text:
+            return 0.75
+
+        # Integrated graphics
+        if "integrated" in text:
+            return 0.25
+
+        return 0.0
+
+    # ===   =====================================================
     # STRUCTURED PREFERENCE SCORING
     # ========================================================
 
+    
     def _calculate_preference_scores(
         self,
         product: pd.Series,
@@ -877,12 +940,16 @@ class ProductRecommender:
             product.get("graphics", "")
         )
 
+        light_gaming_graphics_score = (
+            self._get_light_gaming_graphics_score(
+                product.get("graphics", "")
+            )
+        )
+
         use_case_scores = []
         hardware_scores = []
 
-        # Programming: no direct programming label exists.
-        # Use processor and RAM as suitability signals.
-
+        # Programming
         if preferences["programming"]:
 
             use_case_scores.append(0.50)
@@ -891,8 +958,7 @@ class ProductRecommender:
                 (processor_score + ram_score) / 2
             )
 
-        # Multitasking: use explicit dataset label and RAM.
-
+        # Multitasking
         if preferences["multitasking"]:
 
             multitasking_label = (
@@ -902,8 +968,7 @@ class ProductRecommender:
             use_case_scores.append(multitasking_label)
             hardware_scores.append(ram_score)
 
-        # Gaming: use explicit dataset label and graphics capability.
-
+        # Gaming
         if preferences["gaming"]:
 
             gaming_label = (
@@ -911,7 +976,14 @@ class ProductRecommender:
             )
 
             use_case_scores.append(gaming_label)
-            hardware_scores.append(graphics_score)
+
+            # Use a different GPU score for light gaming.
+            if preferences["light_gaming"]:
+                hardware_scores.append(
+                    light_gaming_graphics_score
+                )
+            else:
+                hardware_scores.append(graphics_score)
 
         if not use_case_scores:
 
@@ -921,9 +993,13 @@ class ProductRecommender:
                 "preference_score": 0.0,
             }
 
-        use_case_score = sum(use_case_scores) / len(use_case_scores)
+        use_case_score = (
+            sum(use_case_scores) / len(use_case_scores)
+        )
 
-        hardware_score = sum(hardware_scores) / len(hardware_scores)
+        hardware_score = (
+            sum(hardware_scores) / len(hardware_scores)
+        )
 
         preference_score = (
             use_case_score * 0.5
@@ -935,7 +1011,6 @@ class ProductRecommender:
             "hardware_suitability_score": hardware_score,
             "preference_score": preference_score,
         }
-
    
     def recommend(
         self,
