@@ -645,7 +645,21 @@ class ProductRecommender:
             return 0.55
 
         return 0.20
+        # ========================================================
+    # PROGRAMMING SUITABILITY
+    # ========================================================
 
+    @staticmethod
+    def _get_programming_suitability_score(
+        processor_score: float,
+        ram_score: float,
+    ) -> float:
+        """Estimate laptop suitability for programming."""
+
+        return (
+            processor_score * 0.60
+            + ram_score * 0.40
+        )
     # ========================================================
     # GRAPHICS SUITABILITY
     # ========================================================
@@ -915,8 +929,8 @@ class ProductRecommender:
     # ===   =====================================================
     # STRUCTURED PREFERENCE SCORING
     # ========================================================
-
     
+   
     def _calculate_preference_scores(
         self,
         product: pd.Series,
@@ -949,14 +963,21 @@ class ProductRecommender:
         use_case_scores = []
         hardware_scores = []
 
-        # Programming
+                # Programming
         if preferences["programming"]:
 
+            programming_score = (
+                self._get_programming_suitability_score(
+                    processor_score,
+                    ram_score,
+                )
+            )
+
+            # No explicit programming label exists in the dataset.
             use_case_scores.append(0.50)
 
-            hardware_scores.append(
-                (processor_score + ram_score) / 2
-            )
+            # Evaluate actual hardware suitability.
+            hardware_scores.append(programming_score)
 
         # Multitasking
         if preferences["multitasking"]:
@@ -1011,6 +1032,7 @@ class ProductRecommender:
             "hardware_suitability_score": hardware_score,
             "preference_score": preference_score,
         }
+
    
     def recommend(
         self,
