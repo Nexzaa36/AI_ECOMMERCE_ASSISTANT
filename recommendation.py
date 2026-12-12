@@ -949,6 +949,161 @@ class ProductRecommender:
             "hardware_suitability_score": hardware_score,
             "preference_score": preference_score,
         }
+    
+    
+    # ========================================================
+    # RECOMMENDATION EXPLANATIONS
+    # ========================================================
+
+    def _generate_recommendation_reason(
+        self,
+        product: pd.Series,
+        query: str,
+        preferences: dict,
+        requirements: dict,
+        similarity_score: float,
+    ) -> str:
+        """Generate a human-readable explanation for a recommendation."""
+
+        reasons = []
+
+        # Explicit hardware requirements
+        if requirements.get("processor_family"):
+            reasons.append(
+                f"Matches your requested {requirements['processor_family']} processor."
+            )
+
+        if requirements.get("ram") is not None:
+            ram_mode = requirements.get("ram_mode", "exact")
+            ram_label = (
+                "at least" if ram_mode == "minimum" else "exactly"
+            )
+            reasons.append(
+                f"Matches your {ram_label} "
+                f"{requirements['ram']}GB RAM requirement."
+            )
+
+        if requirements.get("gpu_model"):
+            reasons.append(
+                f"Matches your requested {requirements['gpu_model'].upper()} graphics."
+            )
+
+        if requirements.get("storage"):
+            storage = requirements["storage"]
+            capacity = storage["capacity_gb"]
+            storage_type = storage.get("type")
+
+            capacity_label = (
+                f"{capacity / 1024:g}TB"
+                if capacity >= 1024 and capacity % 1024 == 0
+                else f"{capacity}GB"
+            )
+
+            if storage_type:
+                reasons.append(
+                    f"Matches your {capacity_label} {storage_type.upper()} storage requirement."
+                )
+            else:
+                reasons.append(
+                    f"Matches your {capacity_label} storage requirement."
+                )
+
+        # Programming suitability
+        if preferences.get("programming"):
+            processor = self._clean_value(
+                product.get("processor", "")
+            )
+            ram = self._clean_value(
+                product.get("ram", "")
+            )
+
+            processor_score = self._get_processor_score(processor)
+            ram_score = self._get_ram_suitability_score(ram)
+
+            programming_score = (
+                self._get_programming_suitability_score(
+                    processor_score,
+                    ram_score,
+                )
+            )
+
+            if programming_score >= 0.75:
+                reasons.append(
+                    "Strong processor and RAM combination for programming."
+                )
+            elif programming_score >= 0.50:
+                reasons.append(
+                    "Offers a reasonable processor and RAM combination for programming."
+                )
+            else:
+                reasons.append(
+                    "Considered for programming based on available hardware specifications."
+                )
+
+        # Multitasking suitability
+        if preferences.get("multitasking"):
+            ram = self._clean_value(product.get("ram", ""))
+            ram_score = self._get_ram_suitability_score(ram)
+
+            if ram_score >= 0.90:
+                reasons.append(
+                    f"{ram} RAM provides good capacity for multitasking."
+                )
+            elif ram_score >= 0.55:
+                reasons.append(
+                    f"{ram} RAM supports everyday multitasking."
+                )
+            else:
+                reasons.append(
+                    "RAM capacity may be more suitable for lighter multitasking."
+                )
+
+        # Gaming suitability
+        if preferences.get("gaming"):
+            graphics = self._clean_value(
+                product.get("graphics", "")
+            )
+
+            if preferences.get("light_gaming"):
+                graphics_score = (
+                    self._get_light_gaming_graphics_score(graphics)
+                )
+            else:
+                graphics_score = self._get_graphics_score(graphics)
+
+            if graphics_score >= 0.70:
+                reasons.append(
+                    f"{graphics} offers strong graphics suitability for the requested gaming use."
+                )
+            elif graphics_score >= 0.40:
+                reasons.append(
+                    f"{graphics} offers moderate graphics suitability for gaming."
+                )
+            elif graphics:
+                reasons.append(
+                    f"Graphics configuration: {graphics}."
+                )
+            else:
+                reasons.append(
+                    "Gaming suitability is limited by missing graphics information."
+                )
+
+        # General search relevance
+        if similarity_score >= 0.30:
+            reasons.append(
+                "Also has strong textual relevance to your search."
+            )
+        elif similarity_score > 0:
+            reasons.append(
+                "Also matches some details in your search."
+            )
+
+        if not reasons:
+            reasons.append(
+                "Recommended based on overall product relevance to your search."
+            )
+
+        return " ".join(reasons)
 
     # ========================================================
     # RECOMMENDATION DIVERSITY (MMR)
@@ -1226,6 +1381,11 @@ class ProductRecommender:
         # BUILD FINAL RESULTS
         # ----------------------------------------------------
 
+        
+        # ----------------------------------------------------
+        # BUILD FINAL RESULTS
+        # ----------------------------------------------------
+
         result = self.products.iloc[
             ranked["catalogue_index"].tolist()
         ].copy()
@@ -1249,5 +1409,23 @@ class ProductRecommender:
         result["recommendation_score"] = (
             ranked["recommendation_score"].to_numpy()
         )
+
+        # ----------------------------------------------------
+        # GENERATE RECOMMENDATION EXPLANATIONS
+        # ----------------------------------------------------
+
+        result["recommendation_reason"] = [
+            self._generate_recommendation_reason(
+                product=product,
+                query=query,
+                preferences=preferences,
+                requirements=requirements,
+                similarity_score=similarity_score,
+            )
+            for (_, product), similarity_score in zip(
+                result.iterrows(),
+                result["similarity_score"],
+            )
+        ]
 
         return result.reset_index(drop=True)
