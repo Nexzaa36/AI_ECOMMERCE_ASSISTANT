@@ -90,6 +90,34 @@ class ProductRecommender:
 
         return self
 
+    # ========================================================
+    # REQUIREMENT DETECTION
+    # ========================================================
+
+    @staticmethod
+    def _is_minimum_requirement(
+        text: str,
+        start: int,
+        end: int
+    ) -> bool:
+        """Detect whether a specification is expressed as a minimum."""
+
+        before = text[max(0, start - 50):start]
+        after = text[end:min(len(text), end + 50)]
+
+        minimum_before = re.search(
+            r"\b(?:at\s+least|atleast|minimum(?:\s+of)?|min\.?|>=)\s*$",
+            before,
+        )
+
+        minimum_after = re.match(
+            r"\s*(?:\+|or\s+more\b|or\s+above\b|or\s+higher\b|"
+            r"or\s+greater\b|and\s+above\b|minimum\b)",
+            after,
+        )
+
+        return bool(minimum_before or minimum_after)
+
     @staticmethod
     def _extract_requirements(query: str) -> dict:
         """Extract explicit hardware requirements from a query."""
@@ -99,6 +127,7 @@ class ProductRecommender:
         requirements = {
             "processor_family": None,
             "ram": None,
+            "ram_mode": "exact",
             "storage": None,
             "gpu_model": None,
             "gaming": bool(
@@ -110,7 +139,6 @@ class ProductRecommender:
         # PROCESSOR REQUIREMENTS
         # ----------------------------------------------------
 
-        # AMD Ryzen processor family.
         ryzen_match = re.search(
             r"\bryzen\s*([3579])\b",
             text
@@ -121,7 +149,6 @@ class ProductRecommender:
                 f"ryzen {ryzen_match.group(1)}"
             )
 
-        # Intel Core processor family.
         if requirements["processor_family"] is None:
 
             intel_match = re.search(
@@ -140,16 +167,52 @@ class ProductRecommender:
         # RAM REQUIREMENTS
         # ----------------------------------------------------
 
+        # Supports:
+        # 16GB RAM
+        # 16GB memory
+        # 16 GB DDR5 RAM
+        # at least 16GB RAM
+        # minimum of 32GB memory
+        # 16GB RAM or higher
+        # 16GB RAM or greater
+        # 16GB+ RAM
+        # 16GB or more RAM
+
         ram_match = re.search(
             r"\b(\d{1,3})\s*gb"
-            r"(?:\s*ddr[345])?\s*ram\b"
-            r"|\b(\d{1,3})\s*gb\s+ram\b",
+            r"(?:\s*ddr[345])?"
+            r"\s*(?:(?:\+|or\s+more|or\s+above|or\s+higher|"
+            r"or\s+greater|and\s+above|minimum)\s*)?"
+            r"(?:ram|memory)\b"
+            r"|"
+            r"\b(\d{1,3})\s*gb"
+            r"\s*(?:(?:\+|or\s+more|or\s+above|or\s+higher|"
+            r"or\s+greater|and\s+above|minimum)\s*)?"
+            r"(?:ram|memory)\b",
             text
         )
 
         if ram_match:
-            requirements["ram"] = int(
+
+            requested_ram = (
                 ram_match.group(1) or ram_match.group(2)
+            )
+
+            requirements["ram"] = int(requested_ram)
+
+            requirements["ram_mode"] = (
+                "minimum"
+                if ProductRecommender._is_minimum_requirement(
+                    text,
+                    ram_match.start(),
+                    ram_match.end()
+                )
+                or re.search(
+                    r"\b(?:or\s+more|or\s+above|or\s+higher|"
+                    r"or\s+greater|and\s+above|minimum)\b|\+",
+                    ram_match.group(0),
+                )
+                else "exact"
             )
 
         # ----------------------------------------------------
@@ -172,19 +235,30 @@ class ProductRecommender:
         # STORAGE REQUIREMENTS
         # ----------------------------------------------------
 
-        # Supported examples:
+        # Supports:
         # 512GB SSD
         # 1TB SSD
         # 1TB HDD
         # 128GB storage
         # SSD 1TB
         # HDD 512GB
+        # at least 512GB SSD
+        # 1TB SSD or higher
+        # 1TB or higher SSD
+        # SSD 1TB or more
 
         storage_match = re.search(
-            r"\b(\d+(?:\.\d+)?)\s*(tb|gb)\s*"
+            r"\b(\d+(?:\.\d+)?)\s*(tb|gb)"
+            r"\s*(?:(?:\+|or\s+more|or\s+above|or\s+higher|"
+            r"or\s+greater|and\s+above|minimum)\s*)?"
             r"(ssd|hdd|storage)\b"
-            r"|\b(ssd|hdd)\s*"
-            r"(\d+(?:\.\d+)?)\s*(tb|gb)\b",
+            r"(?:\s*(?:\+|or\s+more|or\s+above|or\s+higher|"
+            r"or\s+greater|and\s+above|minimum)\b)?"
+            r"|"
+            r"\b(ssd|hdd)\s*"
+            r"(\d+(?:\.\d+)?)\s*(tb|gb)"
+            r"(?:\s*(?:\+|or\s+more|or\s+above|or\s+higher|"
+            r"or\s+greater|and\s+above|minimum)\b)?",
             text
         )
 
@@ -204,6 +278,19 @@ class ProductRecommender:
                 amount * 1024 if unit == "tb" else amount
             )
 
+            is_minimum = (
+                ProductRecommender._is_minimum_requirement(
+                    text,
+                    storage_match.start(),
+                    storage_match.end()
+                )
+                or re.search(
+                    r"\b(?:or\s+more|or\s+above|or\s+higher|"
+                    r"or\s+greater|and\s+above|minimum)\b|\+",
+                    storage_match.group(0),
+                )
+            )
+
             requirements["storage"] = {
                 "capacity_gb": int(capacity_gb),
                 "type": (
@@ -211,6 +298,7 @@ class ProductRecommender:
                     if storage_type in ("ssd", "hdd")
                     else None
                 ),
+                "mode": "minimum" if is_minimum else "exact",
             }
 
         return requirements
@@ -236,6 +324,25 @@ class ProductRecommender:
 
         return None
 
+    @classmethod
+    def _matches_ram(
+        cls,
+        value,
+        requested_ram: int,
+        mode: str
+    ) -> bool:
+        """Match exact RAM capacity or a minimum RAM capacity."""
+
+        actual_ram = cls._get_ram_amount(value)
+
+        if actual_ram is None:
+            return False
+
+        if mode == "minimum":
+            return actual_ram >= requested_ram
+
+        return actual_ram == requested_ram
+
     # ========================================================
     # STORAGE PARSING
     # ========================================================
@@ -251,7 +358,8 @@ class ProductRecommender:
 
         pattern = re.compile(
             r"(?<![\w.])(\d+(?:\.\d+)?)\s*(tb|gb)\s*(ssd|hdd)?\b"
-            r"|\b(ssd|hdd)\s*(\d+(?:\.\d+)?)\s*(tb|gb)\b"
+            r"|"
+            r"\b(ssd|hdd)\s*(\d+(?:\.\d+)?)\s*(tb|gb)\b"
         )
 
         components = []
@@ -285,7 +393,7 @@ class ProductRecommender:
         value,
         requirement: dict
     ) -> bool:
-        """Match exact storage capacity and optional drive type."""
+        """Match exact or minimum storage capacity and optional drive type."""
 
         components = cls._parse_storage_components(value)
 
@@ -294,24 +402,35 @@ class ProductRecommender:
 
         requested_capacity = requirement["capacity_gb"]
         requested_type = requirement["type"]
+        mode = requirement.get("mode", "exact")
 
-        # Exact SSD or HDD component matching.
+        def capacity_matches(actual_capacity: int) -> bool:
+
+            if mode == "minimum":
+                return actual_capacity >= requested_capacity
+
+            return actual_capacity == requested_capacity
+
+        # When a drive type is specified, compare individual drives.
+        # A 1TB SSD can satisfy a minimum 512GB SSD request.
+        # An HDD cannot satisfy an SSD request.
+
         if requested_type:
 
             return any(
-                component["capacity_gb"] == requested_capacity
-                and component["type"] == requested_type
+                capacity_matches(component["capacity_gb"])
                 for component in components
+                if component["type"] == requested_type
             )
 
-        # Generic storage request:
-        # Match the exact total capacity.
+        # For generic storage, compare combined capacity.
+
         total_capacity = sum(
             component["capacity_gb"]
             for component in components
         )
 
-        return total_capacity == requested_capacity
+        return capacity_matches(total_capacity)
 
     # ========================================================
     # GPU MATCHING
@@ -375,9 +494,7 @@ class ProductRecommender:
     ) -> list:
         """Apply hard filters for explicitly requested specifications."""
 
-        candidates = self.products.loc[
-            candidate_indices
-        ]
+        candidates = self.products.loc[candidate_indices]
 
         # ----------------------------------------------------
         # PROCESSOR FILTER
@@ -412,13 +529,16 @@ class ProductRecommender:
             if "ram" not in candidates.columns:
                 return []
 
-            ram_values = candidates["ram"].apply(
-                self._get_ram_amount
-            )
+            ram_mode = requirements.get("ram_mode", "exact")
 
             candidates = candidates[
-                ram_values.notna()
-                & (ram_values == requested_ram)
+                candidates["ram"].apply(
+                    lambda value: self._matches_ram(
+                        value,
+                        requested_ram,
+                        ram_mode,
+                    )
+                )
             ]
 
         # ----------------------------------------------------
@@ -548,6 +668,7 @@ class ProductRecommender:
         ]
 
         # Do not return products with zero textual similarity.
+
         ranked = ranked[
             ranked["similarity_score"] > 0
         ]
