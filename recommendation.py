@@ -587,6 +587,356 @@ class ProductRecommender:
     # RECOMMENDATION ENGINE
     # ========================================================
 
+    # ========================================================
+    # USE-CASE PREFERENCE DETECTION
+    # ========================================================
+
+    @staticmethod
+    def _extract_use_case_preferences(query: str) -> dict:
+        """Detect use cases requested in natural language."""
+
+        text = query.lower()
+
+        return {
+            "programming": bool(
+                re.search(
+                    r"\b(programming|programmer|coding|developer|development)\b",
+                    text
+                )
+            ),
+            "multitasking": bool(
+                re.search(r"\b(multitasking|multi-tasking)\b", text)
+            ),
+            "gaming": bool(
+                re.search(r"\b(gaming|game|gamer)\b", text)
+            ),
+        }
+
+    # ========================================================
+    # PROCESSOR SUITABILITY
+    # ========================================================
+
+    @staticmethod
+    
+    @staticmethod
+    def _get_processor_score(value) -> float:
+        """Estimate processor suitability using family and generation."""
+
+        if pd.isna(value):
+            return 0.0
+
+        text = str(value).lower()
+
+        if "celeron" in text or "atom" in text:
+            return 0.15
+
+        if "pentium" in text:
+            return 0.25
+
+        # Intel Core Ultra
+        ultra = re.search(r"\bultra\s*([579])\b", text)
+
+        if ultra:
+            return {
+                "5": 0.75,
+                "7": 0.88,
+                "9": 0.98,
+            }[ultra.group(1)]
+
+        # Intel Core i-series
+        intel = re.search(
+            r"\b(?:core\s*)?i([3579])\b",
+            text
+        )
+
+        if intel:
+            tier = {
+                "3": 0.40,
+                "5": 0.60,
+                "7": 0.78,
+                "9": 0.90,
+            }[intel.group(1)]
+
+            model = re.search(
+                r"\bi[3579]\s*(\d{3,5})",
+                text
+            )
+
+            if not model:
+                return 0.50
+
+            number = model.group(1)
+
+            if len(number) >= 4:
+                generation = int(number[:2])
+            else:
+                generation = int(number[0])
+
+            generation_scores = {
+                3: 0.25,
+                4: 0.30,
+                5: 0.35,
+                6: 0.40,
+                7: 0.45,
+                8: 0.50,
+                9: 0.55,
+                10: 0.65,
+                11: 0.72,
+                12: 0.82,
+                13: 0.90,
+                14: 0.95,
+            }
+
+            generation_score = generation_scores.get(
+                generation,
+                0.50
+            )
+
+            return (
+                tier * 0.45
+                + generation_score * 0.55
+            )
+
+        # AMD Ryzen
+        ryzen = re.search(
+            r"\bryzen\s*([3579])\b",
+            text
+        )
+
+        if ryzen:
+            tier = {
+                "3": 0.40,
+                "5": 0.62,
+                "7": 0.80,
+                "9": 0.92,
+            }[ryzen.group(1)]
+
+            model = re.search(
+                r"\bryzen\s*[3579]\s+(\d{4,5})",
+                text
+            )
+
+            if not model:
+                return 0.50
+
+            generation = int(model.group(1)[0])
+
+            generation_scores = {
+                3: 0.35,
+                4: 0.45,
+                5: 0.60,
+                6: 0.70,
+                7: 0.82,
+                8: 0.90,
+                9: 0.95,
+            }
+
+            generation_score = generation_scores.get(
+                generation,
+                0.50
+            )
+
+            return (
+                tier * 0.45
+                + generation_score * 0.55
+            )
+
+        return 0.30
+
+
+    # ========================================================
+    # RAM SUITABILITY
+    # ========================================================
+
+    @classmethod
+    def _get_ram_suitability_score(cls, value) -> float:
+        """Estimate suitability based on available RAM."""
+
+        ram = cls._get_ram_amount(value)
+
+        if ram is None:
+            return 0.0
+
+        if ram >= 32:
+            return 1.0
+
+        if ram >= 16:
+            return 0.90
+
+        if ram >= 8:
+            return 0.55
+
+        return 0.20
+
+    # ========================================================
+    # GRAPHICS SUITABILITY
+    # ========================================================
+
+    @staticmethod
+    
+    @staticmethod
+    def _get_graphics_score(value) -> float:
+        """Estimate graphics suitability using GPU model."""
+
+        if pd.isna(value):
+            return 0.0
+
+        text = str(value).lower()
+
+        # Integrated graphics
+        if "integrated" in text and not any(
+            keyword in text
+            for keyword in ["radeon rx", "arc"]
+        ):
+            return 0.10
+
+        # NVIDIA RTX model-specific scoring
+        rtx = re.search(r"\brtx\s*(\d{4})\b", text)
+
+        if rtx:
+            model = int(rtx.group(1))
+
+            gpu_scores = {
+                2050: 0.42,
+                2060: 0.50,
+                2070: 0.58,
+                2080: 0.65,
+
+                3050: 0.55,
+                3060: 0.65,
+                3070: 0.72,
+                3080: 0.80,
+                3090: 0.85,
+
+                4050: 0.70,
+                4060: 0.80,
+                4070: 0.88,
+                4080: 0.96,
+                4090: 1.00,
+            }
+
+            return gpu_scores.get(model, 0.45)
+
+        # NVIDIA GTX model-specific scoring
+        gtx = re.search(r"\bgtx\s*(\d{3,4})\b", text)
+
+        if gtx:
+            model = int(gtx.group(1))
+
+            gpu_scores = {
+                1050: 0.25,
+                1050: 0.25,
+                1060: 0.32,
+                1070: 0.40,
+                1080: 0.45,
+                1650: 0.42,
+                1660: 0.50,
+                1660: 0.50,
+            }
+
+            return gpu_scores.get(model, 0.30)
+
+        # AMD and Intel dedicated graphics
+        if "radeon rx" in text:
+            return 0.50
+
+        if re.search(r"\barc\b", text):
+            return 0.55
+
+        # Older NVIDIA MX graphics
+        if re.search(r"\bmx\s*\d{3}\b", text):
+            return 0.20
+
+        return 0.0
+
+
+    # ========================================================
+    # STRUCTURED PREFERENCE SCORING
+    # ========================================================
+
+    def _calculate_preference_scores(
+        self,
+        product: pd.Series,
+        preferences: dict,
+    ) -> dict:
+        """Calculate use-case and hardware suitability scores."""
+
+        use_cases = str(
+            product.get("use_cases", "")
+        ).lower()
+
+        processor_score = self._get_processor_score(
+            product.get("processor", "")
+        )
+
+        ram_score = self._get_ram_suitability_score(
+            product.get("ram", "")
+        )
+
+        graphics_score = self._get_graphics_score(
+            product.get("graphics", "")
+        )
+
+        use_case_scores = []
+        hardware_scores = []
+
+        # Programming: no direct programming label exists.
+        # Use processor and RAM as suitability signals.
+
+        if preferences["programming"]:
+
+            use_case_scores.append(0.50)
+
+            hardware_scores.append(
+                (processor_score + ram_score) / 2
+            )
+
+        # Multitasking: use explicit dataset label and RAM.
+
+        if preferences["multitasking"]:
+
+            multitasking_label = (
+                1.0 if "multitasking" in use_cases else 0.0
+            )
+
+            use_case_scores.append(multitasking_label)
+            hardware_scores.append(ram_score)
+
+        # Gaming: use explicit dataset label and graphics capability.
+
+        if preferences["gaming"]:
+
+            gaming_label = (
+                1.0 if "gaming" in use_cases else 0.0
+            )
+
+            use_case_scores.append(gaming_label)
+            hardware_scores.append(graphics_score)
+
+        if not use_case_scores:
+
+            return {
+                "use_case_score": 0.0,
+                "hardware_suitability_score": 0.0,
+                "preference_score": 0.0,
+            }
+
+        use_case_score = sum(use_case_scores) / len(use_case_scores)
+
+        hardware_score = sum(hardware_scores) / len(hardware_scores)
+
+        preference_score = (
+            use_case_score * 0.5
+            + hardware_score * 0.5
+        )
+
+        return {
+            "use_case_score": use_case_score,
+            "hardware_suitability_score": hardware_score,
+            "preference_score": preference_score,
+        }
+
+   
     def recommend(
         self,
         query: str,
@@ -594,7 +944,7 @@ class ProductRecommender:
         candidate_indices: Optional[Sequence[int]] = None,
         min_similarity: float = 0.0,
     ) -> pd.DataFrame:
-        """Return ranked recommendations with hardware-aware matching."""
+        """Return recommendations using TF-IDF and structured scoring."""
 
         if not self.is_fitted:
             raise RuntimeError(
@@ -615,6 +965,8 @@ class ProductRecommender:
         query = query.strip()
 
         requirements = self._extract_requirements(query)
+
+        preferences = self._extract_use_case_preferences(query)
 
         # ----------------------------------------------------
         # CANDIDATE INDICES
@@ -667,59 +1019,83 @@ class ProductRecommender:
             ranked["similarity_score"] >= min_similarity
         ]
 
-        # Do not return products with zero textual similarity.
-
-        ranked = ranked[
-            ranked["similarity_score"] > 0
-        ]
-
-        if ranked.empty:
-            return pd.DataFrame()
-
         # ----------------------------------------------------
-        # GAMING GRAPHICS BONUS
+        # STRUCTURED PREFERENCE SCORES
         # ----------------------------------------------------
 
-        if requirements["gaming"]:
+        has_preferences = any(preferences.values())
 
-            graphics_bonus = {}
+        if has_preferences:
+
+            preference_results = []
 
             for index in ranked["catalogue_index"]:
 
                 product = self.products.iloc[index]
 
-                dedicated = self._has_dedicated_graphics(
-                    product.get("graphics", "")
+                scores = self._calculate_preference_scores(
+                    product,
+                    preferences,
                 )
 
-                graphics_bonus[index] = (
-                    0.15 if dedicated else 0.0
-                )
+                preference_results.append(scores)
 
-            ranked["graphics_bonus"] = ranked[
-                "catalogue_index"
-            ].map(graphics_bonus)
+            preference_scores = pd.DataFrame(
+                preference_results,
+                index=ranked.index,
+            )
+
+            ranked = pd.concat(
+                [ranked, preference_scores],
+                axis=1,
+            )
 
             ranked["recommendation_score"] = (
-                ranked["similarity_score"]
-                + ranked["graphics_bonus"]
+                ranked["similarity_score"] * 0.50
+                + ranked["use_case_score"] * 0.30
+                + ranked["hardware_suitability_score"] * 0.20
             )
 
         else:
 
-            ranked["graphics_bonus"] = 0.0
+            ranked["use_case_score"] = 0.0
+            ranked["hardware_suitability_score"] = 0.0
+            ranked["preference_score"] = 0.0
 
             ranked["recommendation_score"] = (
                 ranked["similarity_score"]
             )
+
+        # ----------------------------------------------------
+        # REMOVE IRRELEVANT RESULTS
+        # ----------------------------------------------------
+
+        if has_preferences:
+
+            ranked = ranked[
+                (ranked["similarity_score"] > 0)
+                | (ranked["preference_score"] > 0)
+            ]
+
+        else:
+
+            ranked = ranked[
+                ranked["similarity_score"] > 0
+            ]
+
+        if ranked.empty:
+            return pd.DataFrame()
 
         # ----------------------------------------------------
         # FINAL RANKING
         # ----------------------------------------------------
 
         ranked = ranked.sort_values(
-            by="recommendation_score",
-            ascending=False
+            by=[
+                "recommendation_score",
+                "similarity_score",
+            ],
+            ascending=False,
         ).head(top_k)
 
         result = self.products.iloc[
@@ -730,12 +1106,20 @@ class ProductRecommender:
             ranked["similarity_score"].to_numpy()
         )
 
-        result["recommendation_score"] = (
-            ranked["recommendation_score"].to_numpy()
+        result["use_case_score"] = (
+            ranked["use_case_score"].to_numpy()
         )
 
-        result["graphics_bonus"] = (
-            ranked["graphics_bonus"].to_numpy()
+        result["hardware_suitability_score"] = (
+            ranked["hardware_suitability_score"].to_numpy()
+        )
+
+        result["preference_score"] = (
+            ranked["preference_score"].to_numpy()
+        )
+
+        result["recommendation_score"] = (
+            ranked["recommendation_score"].to_numpy()
         )
 
         return result.reset_index(drop=True)
