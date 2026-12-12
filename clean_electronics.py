@@ -173,6 +173,94 @@ def extract_brand(title):
     return ""
 
 
+
+def extract_smartphone_ram(title):
+    """
+    Extract physical RAM from a smartphone product title.
+    Ignore virtual RAM marketing claims.
+    """
+    text = normalize_text(title)
+
+    # First identify RAM from a configuration such as:
+    # 6GB, 128GB Storage
+    # 8GB RAM, 128GB Storage
+    configuration_patterns = [
+        r'\b(\d{1,2})\s*gb\s*ram\s*[,/]\s*\d{2,4}\s*gb\s*(?:internal\s*)?storage\b',
+        r'\b(\d{1,2})\s*gb\s*[,/]\s*\d{2,4}\s*gb\s*(?:internal\s*)?storage\b',
+        r'\b(\d{1,2})\s*gb\s*ram\s*\+\s*\d{2,4}\s*gb\s*(?:storage|rom)\b',
+    ]
+
+    for pattern in configuration_patterns:
+        match = re.search(pattern, text)
+
+        if match:
+            value = int(match.group(1))
+
+            if 1 <= value <= 32:
+                return f"{value} GB"
+
+    # Remove virtual RAM claims before searching for explicit RAM.
+    physical_text = re.split(
+        r'\b(?:upto|up to)\s*\d{1,2}\s*gb\s*ram\b',
+        text,
+        maxsplit=1
+    )[0]
+
+    match = re.search(
+        r'\b(\d{1,2})\s*gb\s*ram\b',
+        physical_text
+    )
+
+    if match:
+        value = int(match.group(1))
+
+        if 1 <= value <= 32:
+            return f"{value} GB"
+
+    return ""
+
+
+
+def extract_smartphone_storage(title):
+    """
+    Extract internal storage from a smartphone product title.
+    Avoid extracting battery capacity, RAM, or external memory.
+    """
+    text = normalize_text(title)
+
+    patterns = [
+        # 8GB RAM, 128GB Storage
+        r'\b\d{1,2}\s*gb\s*ram\s*[,/]\s*(\d{2,4})\s*gb\s*(?:internal\s*)?storage\b',
+
+        # 8GB RAM, 128 Storage
+        r'\b\d{1,2}\s*gb\s*ram\s*[,/]\s*(\d{2,4})\s*storage\b',
+
+        # 8GB RAM, 128GB
+        r'\b\d{1,2}\s*gb\s*ram\s*[,/]\s*(\d{2,4})\s*gb\b',
+
+        # 4GB RAM+128GB Storage
+        r'\b\d{1,2}\s*gb\s*ram\s*\+\s*(\d{2,4})\s*gb\s*(?:storage|rom)\b',
+
+        # 128GB Storage or 128 GB Internal Storage
+        r'\b(\d{2,4})\s*gb\s*(?:internal\s*)?(?:storage|rom)\b',
+        # (128 GB) (8 GB RAM)
+        r'\b(\d{2,4})\s*gb\s*\)\s*\(\s*\d{1,2}\s*gb\s*ram\b',
+        # 128 GB (8 GB RAM)
+        r'\b(\d{2,4})\s*gb\s*\(\s*\d{1,2}\s*gb\s*ram\s*\)',
+    ]
+
+    for pattern in patterns:
+        match = re.search(pattern, text)
+
+        if match:
+            value = int(match.group(1))
+
+            if 8 <= value <= 2048:
+                return f"{value} GB"
+
+    return ""
+
+
 # ============================================================
 # SMARTPHONE PATTERNS
 # ============================================================
@@ -991,8 +1079,16 @@ def build_catalogue_row(row, source_index, category, brand):
         "brand": brand,
         "model": "",
         "processor": "",
-        "ram": "",
-        "storage": "",
+"ram": (
+    extract_smartphone_ram(original_name)
+    if category == "Smartphone"
+    else ""
+),
+"storage": (
+    extract_smartphone_storage(original_name)
+    if category == "Smartphone"
+    else ""
+),
         "display": "",
         "graphics": "",
         "operating_system": "",

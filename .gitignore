@@ -39,3 +39,8 @@ data/raw/
 build/
 dist/
 *.egg-info/
+
+# Generated processing reports
+data/processed/electronics_excluded.csv
+data/processed/electronics_manual_review.csv
+data/processed/electronics_quality_report.txt
