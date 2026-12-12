@@ -954,6 +954,45 @@ class ProductRecommender:
     # ========================================================
     # RECOMMENDATION EXPLANATIONS
     # ========================================================
+    
+    # ========================================================
+    # RECOMMENDATION STRENGTH
+    # ========================================================
+
+    @staticmethod
+    def _get_recommendation_strength(
+        scores: pd.Series,
+    ) -> list:
+        """Classify recommendation strength relative to returned results."""
+
+        if scores.empty:
+            return []
+
+        if len(scores) == 1:
+            return ["Only result"]
+
+        if scores.nunique() == 1:
+            return ["Similar match"] * len(scores)
+
+        percentiles = scores.rank(
+            method="average",
+            pct=True,
+            ascending=True,
+        )
+
+        strengths = []
+
+        for percentile in percentiles:
+            if percentile >= 0.80:
+                strengths.append("Strong match")
+            elif percentile >= 0.50:
+                strengths.append("Good match")
+            elif percentile >= 0.20:
+                strengths.append("Moderate match")
+            else:
+                strengths.append("Lower match")
+
+        return strengths
 
     def _generate_recommendation_reason(
         self,
@@ -1104,7 +1143,7 @@ class ProductRecommender:
             )
 
         return " ".join(reasons)
-
+    
     # ========================================================
     # RECOMMENDATION DIVERSITY (MMR)
     # ========================================================
@@ -1381,11 +1420,6 @@ class ProductRecommender:
         # BUILD FINAL RESULTS
         # ----------------------------------------------------
 
-        
-        # ----------------------------------------------------
-        # BUILD FINAL RESULTS
-        # ----------------------------------------------------
-
         result = self.products.iloc[
             ranked["catalogue_index"].tolist()
         ].copy()
@@ -1408,6 +1442,16 @@ class ProductRecommender:
 
         result["recommendation_score"] = (
             ranked["recommendation_score"].to_numpy()
+        )
+
+        # ----------------------------------------------------
+        # RECOMMENDATION STRENGTH
+        # ----------------------------------------------------
+
+        result["recommendation_strength"] = (
+            self._get_recommendation_strength(
+                result["recommendation_score"]
+            )
         )
 
         # ----------------------------------------------------
