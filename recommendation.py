@@ -150,7 +150,6 @@ class ProductRecommender:
             )
 
         if requirements["processor_family"] is None:
-
             intel_match = re.search(
                 r"\bcore\s*(i[3579]|[3579])\b",
                 text
@@ -167,17 +166,6 @@ class ProductRecommender:
         # RAM REQUIREMENTS
         # ----------------------------------------------------
 
-        # Supports:
-        # 16GB RAM
-        # 16GB memory
-        # 16 GB DDR5 RAM
-        # at least 16GB RAM
-        # minimum of 32GB memory
-        # 16GB RAM or higher
-        # 16GB RAM or greater
-        # 16GB+ RAM
-        # 16GB or more RAM
-
         ram_match = re.search(
             r"\b(\d{1,3})\s*gb"
             r"(?:\s*ddr[345])?"
@@ -193,7 +181,6 @@ class ProductRecommender:
         )
 
         if ram_match:
-
             requested_ram = (
                 ram_match.group(1) or ram_match.group(2)
             )
@@ -235,18 +222,6 @@ class ProductRecommender:
         # STORAGE REQUIREMENTS
         # ----------------------------------------------------
 
-        # Supports:
-        # 512GB SSD
-        # 1TB SSD
-        # 1TB HDD
-        # 128GB storage
-        # SSD 1TB
-        # HDD 512GB
-        # at least 512GB SSD
-        # 1TB SSD or higher
-        # 1TB or higher SSD
-        # SSD 1TB or more
-
         storage_match = re.search(
             r"\b(\d+(?:\.\d+)?)\s*(tb|gb)"
             r"\s*(?:(?:\+|or\s+more|or\s+above|or\s+higher|"
@@ -263,12 +238,10 @@ class ProductRecommender:
         )
 
         if storage_match:
-
             if storage_match.group(1):
                 amount = float(storage_match.group(1))
                 unit = storage_match.group(2)
                 storage_type = storage_match.group(3)
-
             else:
                 storage_type = storage_match.group(4)
                 amount = float(storage_match.group(5))
@@ -365,12 +338,10 @@ class ProductRecommender:
         components = []
 
         for match in pattern.finditer(text):
-
             if match.group(1):
                 amount = float(match.group(1))
                 unit = match.group(2)
                 storage_type = match.group(3)
-
             else:
                 storage_type = match.group(4)
                 amount = float(match.group(5))
@@ -405,25 +376,17 @@ class ProductRecommender:
         mode = requirement.get("mode", "exact")
 
         def capacity_matches(actual_capacity: int) -> bool:
-
             if mode == "minimum":
                 return actual_capacity >= requested_capacity
 
             return actual_capacity == requested_capacity
 
-        # When a drive type is specified, compare individual drives.
-        # A 1TB SSD can satisfy a minimum 512GB SSD request.
-        # An HDD cannot satisfy an SSD request.
-
         if requested_type:
-
             return any(
                 capacity_matches(component["capacity_gb"])
                 for component in components
                 if component["type"] == requested_type
             )
-
-        # For generic storage, compare combined capacity.
 
         total_capacity = sum(
             component["capacity_gb"]
@@ -496,14 +459,9 @@ class ProductRecommender:
 
         candidates = self.products.loc[candidate_indices]
 
-        # ----------------------------------------------------
-        # PROCESSOR FILTER
-        # ----------------------------------------------------
-
         processor_family = requirements["processor_family"]
 
         if processor_family:
-
             if "processor" not in candidates.columns:
                 return []
 
@@ -518,14 +476,9 @@ class ProductRecommender:
                 )
             ]
 
-        # ----------------------------------------------------
-        # RAM FILTER
-        # ----------------------------------------------------
-
         requested_ram = requirements["ram"]
 
         if requested_ram is not None:
-
             if "ram" not in candidates.columns:
                 return []
 
@@ -541,14 +494,9 @@ class ProductRecommender:
                 )
             ]
 
-        # ----------------------------------------------------
-        # GPU FILTER
-        # ----------------------------------------------------
-
         requested_gpu = requirements["gpu_model"]
 
         if requested_gpu:
-
             if "graphics" not in candidates.columns:
                 return []
 
@@ -561,14 +509,9 @@ class ProductRecommender:
                 )
             ]
 
-        # ----------------------------------------------------
-        # STORAGE FILTER
-        # ----------------------------------------------------
-
         requested_storage = requirements["storage"]
 
         if requested_storage:
-
             if "storage" not in candidates.columns:
                 return []
 
@@ -584,14 +527,9 @@ class ProductRecommender:
         return candidates.index.tolist()
 
     # ========================================================
-    # RECOMMENDATION ENGINE
-    # ========================================================
-
-    # ========================================================
     # USE-CASE PREFERENCE DETECTION
     # ========================================================
 
-    
     @staticmethod
     def _extract_use_case_preferences(query: str) -> dict:
         """Detect use cases requested in natural language."""
@@ -621,7 +559,7 @@ class ProductRecommender:
             ),
             "light_gaming": light_gaming,
         }
-    
+
     # ========================================================
     # RAM SUITABILITY
     # ========================================================
@@ -645,7 +583,8 @@ class ProductRecommender:
             return 0.55
 
         return 0.20
-        # ========================================================
+
+    # ========================================================
     # PROGRAMMING SUITABILITY
     # ========================================================
 
@@ -660,10 +599,10 @@ class ProductRecommender:
             processor_score * 0.60
             + ram_score * 0.40
         )
-    # ========================================================
-    # GRAPHICS SUITABILITY
-    # ========================================================
 
+    # ========================================================
+    # PROCESSOR SUITABILITY
+    # ========================================================
 
     @staticmethod
     def _get_processor_score(value) -> float:
@@ -680,7 +619,6 @@ class ProductRecommender:
         if "pentium" in text:
             return 0.25
 
-        # Intel Core Ultra
         ultra = re.search(r"\bultra\s*([579])\b", text)
 
         if ultra:
@@ -690,7 +628,6 @@ class ProductRecommender:
                 "9": 0.98,
             }[ultra.group(1)]
 
-        # Intel Core i-series
         intel = re.search(r"\b(?:core\s*)?i([3579])\b", text)
 
         if intel:
@@ -708,11 +645,9 @@ class ProductRecommender:
 
             number = model.group(1)
 
-            # 10th–14th generation Intel processors
             if number.startswith(("10", "11", "12", "13", "14")):
                 generation = int(number[:2])
             else:
-                # Older Intel models: 3210M, 8950HK, 9750H
                 generation = int(number[0])
 
             generation_scores = {
@@ -734,7 +669,6 @@ class ProductRecommender:
 
             return tier * 0.45 + generation_score * 0.55
 
-        # AMD Ryzen
         ryzen = re.search(r"\bryzen\s*([3579])\b", text)
 
         if ryzen:
@@ -768,6 +702,9 @@ class ProductRecommender:
 
         return 0.30
 
+    # ========================================================
+    # GRAPHICS SUITABILITY
+    # ========================================================
 
     @staticmethod
     def _get_graphics_score(value) -> float:
@@ -778,7 +715,6 @@ class ProductRecommender:
 
         text = str(value).lower()
 
-        # NVIDIA RTX graphics
         rtx = re.search(r"\brtx\s*(\d{4})\b", text)
 
         if rtx:
@@ -803,7 +739,6 @@ class ProductRecommender:
 
             return rtx_scores.get(model, 0.45)
 
-        # NVIDIA GTX graphics
         gtx = re.search(r"\bgtx\s*(\d{3,4})\b", text)
 
         if gtx:
@@ -820,7 +755,6 @@ class ProductRecommender:
 
             return gtx_scores.get(model, 0.30)
 
-        # NVIDIA GT graphics (including GT 650M / GT 750M)
         gt = re.search(r"\bgt\s*(\d{3,4})(?:m)?\b", text)
 
         if gt:
@@ -833,19 +767,15 @@ class ProductRecommender:
 
             return 0.08
 
-        # NVIDIA MX graphics
         if re.search(r"\bmx\d+\b", text):
             return 0.20
 
-        # AMD Radeon RX graphics
         if "radeon rx" in text:
             return 0.50
 
-        # Intel Arc graphics
         if "intel arc" in text:
             return 0.55
 
-        # Integrated graphics
         if "integrated" in text:
             return 0.10
 
@@ -860,7 +790,6 @@ class ProductRecommender:
 
         text = str(value).lower()
 
-        # NVIDIA RTX
         rtx = re.search(r"\brtx\s*(\d{4})\b", text)
 
         if rtx:
@@ -885,7 +814,6 @@ class ProductRecommender:
 
             return scores.get(model, 0.60)
 
-        # NVIDIA GTX
         gtx = re.search(r"\bgtx\s*(\d{3,4})\b", text)
 
         if gtx:
@@ -902,35 +830,29 @@ class ProductRecommender:
 
             return scores.get(model, 0.60)
 
-        # NVIDIA GT
         gt = re.search(r"\bgt\s*(\d{3,4})(?:m)?\b", text)
 
         if gt:
             return 0.35
 
-        # NVIDIA MX
         if re.search(r"\bmx\d+\b", text):
             return 0.45
 
-        # AMD Radeon RX
         if "radeon rx" in text:
             return 0.75
 
-        # Intel Arc
         if "intel arc" in text:
             return 0.75
 
-        # Integrated graphics
         if "integrated" in text:
             return 0.25
 
         return 0.0
 
-    # ===   =====================================================
+    # ========================================================
     # STRUCTURED PREFERENCE SCORING
     # ========================================================
-    
-   
+
     def _calculate_preference_scores(
         self,
         product: pd.Series,
@@ -963,9 +885,8 @@ class ProductRecommender:
         use_case_scores = []
         hardware_scores = []
 
-                # Programming
+        # Programming
         if preferences["programming"]:
-
             programming_score = (
                 self._get_programming_suitability_score(
                     processor_score,
@@ -981,7 +902,6 @@ class ProductRecommender:
 
         # Multitasking
         if preferences["multitasking"]:
-
             multitasking_label = (
                 1.0 if "multitasking" in use_cases else 0.0
             )
@@ -991,14 +911,12 @@ class ProductRecommender:
 
         # Gaming
         if preferences["gaming"]:
-
             gaming_label = (
                 1.0 if "gaming" in use_cases else 0.0
             )
 
             use_case_scores.append(gaming_label)
 
-            # Use a different GPU score for light gaming.
             if preferences["light_gaming"]:
                 hardware_scores.append(
                     light_gaming_graphics_score
@@ -1007,7 +925,6 @@ class ProductRecommender:
                 hardware_scores.append(graphics_score)
 
         if not use_case_scores:
-
             return {
                 "use_case_score": 0.0,
                 "hardware_suitability_score": 0.0,
@@ -1033,7 +950,114 @@ class ProductRecommender:
             "preference_score": preference_score,
         }
 
-   
+    # ========================================================
+    # RECOMMENDATION DIVERSITY (MMR)
+    # ========================================================
+
+    def _select_diverse_recommendations(
+        self,
+        ranked: pd.DataFrame,
+        top_k: int,
+        diversity_weight: float = 0.20,
+    ) -> pd.DataFrame:
+        """Select relevant products while reducing near-duplicates."""
+
+        if ranked.empty or top_k <= 0:
+            return ranked.head(0)
+
+        if len(ranked) <= top_k:
+            return ranked.head(top_k)
+
+        if not 0 <= diversity_weight <= 1:
+            raise ValueError(
+                "diversity_weight must be between 0 and 1."
+            )
+
+        candidate_indices = ranked[
+            "catalogue_index"
+        ].tolist()
+
+        relevance = ranked[
+            "recommendation_score"
+        ].astype(float)
+
+        # Normalize relevance scores between 0 and 1.
+        min_score = relevance.min()
+        max_score = relevance.max()
+
+        if max_score > min_score:
+            relevance = (
+                (relevance - min_score)
+                / (max_score - min_score)
+            )
+        else:
+            relevance = pd.Series(
+                1.0,
+                index=ranked.index,
+            )
+
+        relevance = relevance.tolist()
+
+        selected_positions = []
+        remaining_positions = list(range(len(ranked)))
+
+        while remaining_positions and len(selected_positions) < top_k:
+
+            # Select the most relevant product first.
+            if not selected_positions:
+                best_position = max(
+                    remaining_positions,
+                    key=lambda position: relevance[position],
+                )
+
+            else:
+                selected_catalogue_indices = [
+                    candidate_indices[position]
+                    for position in selected_positions
+                ]
+
+                remaining_catalogue_indices = [
+                    candidate_indices[position]
+                    for position in remaining_positions
+                ]
+
+                # Measure similarity against already selected products.
+                similarities = cosine_similarity(
+                    self.product_vectors[
+                        remaining_catalogue_indices
+                    ],
+                    self.product_vectors[
+                        selected_catalogue_indices
+                    ],
+                )
+
+                max_similarities = similarities.max(axis=1)
+
+                mmr_scores = {}
+
+                for index, position in enumerate(remaining_positions):
+                    relevance_score = relevance[position]
+                    diversity_penalty = max_similarities[index]
+
+                    mmr_scores[position] = (
+                        (1 - diversity_weight) * relevance_score
+                        - diversity_weight * diversity_penalty
+                    )
+
+                best_position = max(
+                    remaining_positions,
+                    key=lambda position: mmr_scores[position],
+                )
+
+            selected_positions.append(best_position)
+            remaining_positions.remove(best_position)
+
+        return ranked.iloc[selected_positions]
+
+    # ========================================================
+    # MAIN RECOMMENDATION METHOD
+    # ========================================================
+
     def recommend(
         self,
         query: str,
@@ -1041,7 +1065,7 @@ class ProductRecommender:
         candidate_indices: Optional[Sequence[int]] = None,
         min_similarity: float = 0.0,
     ) -> pd.DataFrame:
-        """Return recommendations using TF-IDF and structured scoring."""
+        """Return diverse recommendations using TF-IDF and structured scoring."""
 
         if not self.is_fitted:
             raise RuntimeError(
@@ -1062,7 +1086,6 @@ class ProductRecommender:
         query = query.strip()
 
         requirements = self._extract_requirements(query)
-
         preferences = self._extract_use_case_preferences(query)
 
         # ----------------------------------------------------
@@ -1070,11 +1093,8 @@ class ProductRecommender:
         # ----------------------------------------------------
 
         if candidate_indices is None:
-
             indices = list(range(len(self.products)))
-
         else:
-
             indices = list(dict.fromkeys(
                 int(index)
                 for index in candidate_indices
@@ -1090,7 +1110,7 @@ class ProductRecommender:
 
         indices = self._filter_hardware_requirements(
             indices,
-            requirements
+            requirements,
         )
 
         if not indices:
@@ -1104,7 +1124,7 @@ class ProductRecommender:
 
         similarities = cosine_similarity(
             query_vector,
-            self.product_vectors
+            self.product_vectors,
         ).flatten()
 
         ranked = pd.DataFrame({
@@ -1116,6 +1136,9 @@ class ProductRecommender:
             ranked["similarity_score"] >= min_similarity
         ]
 
+        if ranked.empty:
+            return pd.DataFrame()
+
         # ----------------------------------------------------
         # STRUCTURED PREFERENCE SCORES
         # ----------------------------------------------------
@@ -1123,11 +1146,9 @@ class ProductRecommender:
         has_preferences = any(preferences.values())
 
         if has_preferences:
-
             preference_results = []
 
             for index in ranked["catalogue_index"]:
-
                 product = self.products.iloc[index]
 
                 scores = self._calculate_preference_scores(
@@ -1154,7 +1175,6 @@ class ProductRecommender:
             )
 
         else:
-
             ranked["use_case_score"] = 0.0
             ranked["hardware_suitability_score"] = 0.0
             ranked["preference_score"] = 0.0
@@ -1168,14 +1188,11 @@ class ProductRecommender:
         # ----------------------------------------------------
 
         if has_preferences:
-
             ranked = ranked[
                 (ranked["similarity_score"] > 0)
                 | (ranked["preference_score"] > 0)
             ]
-
         else:
-
             ranked = ranked[
                 ranked["similarity_score"] > 0
             ]
@@ -1184,7 +1201,7 @@ class ProductRecommender:
             return pd.DataFrame()
 
         # ----------------------------------------------------
-        # FINAL RANKING
+        # INITIAL RANKING
         # ----------------------------------------------------
 
         ranked = ranked.sort_values(
@@ -1193,7 +1210,21 @@ class ProductRecommender:
                 "similarity_score",
             ],
             ascending=False,
-        ).head(top_k)
+        )
+
+        # ----------------------------------------------------
+        # RECOMMENDATION DIVERSITY (MMR)
+        # ----------------------------------------------------
+
+        ranked = self._select_diverse_recommendations(
+            ranked,
+            top_k=top_k,
+            diversity_weight=0.20,
+        )
+
+        # ----------------------------------------------------
+        # BUILD FINAL RESULTS
+        # ----------------------------------------------------
 
         result = self.products.iloc[
             ranked["catalogue_index"].tolist()
