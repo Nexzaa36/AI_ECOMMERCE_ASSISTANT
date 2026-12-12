@@ -1,24 +1,41 @@
 
-# Python
+# Python cache
 __pycache__/
 *.py[cod]
 *.pyo
 
-# Virtual environment
+# Virtual environments
 venv/
+.venv/
+env/
+
+# Environment variables and secrets
 .env
+.env.*
+!.env.example
 
 # IDE
 .vscode/
+.idea/
 
-# Testing
+# Testing and coverage
 .pytest_cache/
 .coverage
+htmlcov/
 
-# OS
+# OS files
 .DS_Store
 Thumbs.db
+desktop.ini
 
+# Project-specific files
 ROADMAP.txt
+information.txt
+
 # Raw datasets
 data/raw/
+
+# Python build artifacts
+build/
+dist/
+*.egg-info/
