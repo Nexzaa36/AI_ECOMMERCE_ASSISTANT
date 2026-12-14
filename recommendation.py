@@ -589,15 +589,58 @@ class ProductRecommender:
     # ========================================================
 
     @staticmethod
+    def _get_programming_storage_score(value) -> float:
+        """Estimate storage suitability for software development."""
+
+        if pd.isna(value):
+            return 0.0
+
+        text = str(value).lower()
+
+        if "nvme" in text:
+            drive_score = 1.0
+        elif "ssd" in text:
+            drive_score = 0.90
+        elif "hdd" in text:
+            drive_score = 0.35
+        else:
+            drive_score = 0.55
+
+        capacity_match = re.search(
+            r"\b(\d+(?:\.\d+)?)\s*(tb|gb)\b",
+            text,
+        )
+
+        if not capacity_match:
+            capacity_score = 0.65
+        else:
+            capacity = float(capacity_match.group(1))
+            if capacity_match.group(2) == "tb":
+                capacity *= 1024
+
+            if capacity >= 1024:
+                capacity_score = 1.0
+            elif capacity >= 512:
+                capacity_score = 0.90
+            elif capacity >= 256:
+                capacity_score = 0.70
+            else:
+                capacity_score = 0.40
+
+        return drive_score * 0.65 + capacity_score * 0.35
+
+    @staticmethod
     def _get_programming_suitability_score(
         processor_score: float,
         ram_score: float,
+        storage_score: float = 0.50,
     ) -> float:
         """Estimate laptop suitability for programming."""
 
         return (
-            processor_score * 0.60
-            + ram_score * 0.40
+            processor_score * 0.50
+            + ram_score * 0.35
+            + storage_score * 0.15
         )
 
     # ========================================================
@@ -885,22 +928,32 @@ class ProductRecommender:
         use_case_scores = []
         hardware_scores = []
 
-        # Programming
         if preferences["programming"]:
+            storage_score = self._get_programming_storage_score(
+                product.get("storage", "")
+            )
+
             programming_score = (
                 self._get_programming_suitability_score(
                     processor_score,
                     ram_score,
+                    storage_score,
                 )
             )
 
-            # No explicit programming label exists in the dataset.
-            use_case_scores.append(0.50)
+            if re.search(
+                r"\b(programming|developer|development|workstation)\b",
+                use_cases,
+            ):
+                programming_fit_score = 1.0
+            elif "gaming" in use_cases:
+                programming_fit_score = 0.65
+            else:
+                programming_fit_score = 0.80
 
-            # Evaluate actual hardware suitability.
+            use_case_scores.append(programming_fit_score)
             hardware_scores.append(programming_score)
 
-        # Multitasking
         if preferences["multitasking"]:
             multitasking_label = (
                 1.0 if "multitasking" in use_cases else 0.0
@@ -909,7 +962,6 @@ class ProductRecommender:
             use_case_scores.append(multitasking_label)
             hardware_scores.append(ram_score)
 
-        # Gaming
         if preferences["gaming"]:
             gaming_label = (
                 1.0 if "gaming" in use_cases else 0.0
@@ -949,12 +1001,7 @@ class ProductRecommender:
             "hardware_suitability_score": hardware_score,
             "preference_score": preference_score,
         }
-    
-    
-    # ========================================================
-    # RECOMMENDATION EXPLANATIONS
-    # ========================================================
-    
+
     # ========================================================
     # RECOMMENDATION STRENGTH
     # ========================================================
@@ -1006,7 +1053,6 @@ class ProductRecommender:
 
         reasons = []
 
-        # Explicit hardware requirements
         if requirements.get("processor_family"):
             reasons.append(
                 f"Matches your requested {requirements['processor_family']} processor."
@@ -1017,6 +1063,7 @@ class ProductRecommender:
             ram_label = (
                 "at least" if ram_mode == "minimum" else "exactly"
             )
+
             reasons.append(
                 f"Matches your {ram_label} "
                 f"{requirements['ram']}GB RAM requirement."
@@ -1047,7 +1094,6 @@ class ProductRecommender:
                     f"Matches your {capacity_label} storage requirement."
                 )
 
-        # Programming suitability
         if preferences.get("programming"):
             processor = self._clean_value(
                 product.get("processor", "")
@@ -1059,27 +1105,31 @@ class ProductRecommender:
             processor_score = self._get_processor_score(processor)
             ram_score = self._get_ram_suitability_score(ram)
 
+            storage_score = self._get_programming_storage_score(
+                product.get("storage", "")
+            )
+
             programming_score = (
                 self._get_programming_suitability_score(
                     processor_score,
                     ram_score,
+                    storage_score,
                 )
             )
 
             if programming_score >= 0.75:
                 reasons.append(
-                    "Strong processor and RAM combination for programming."
+                    "Strong processor, RAM, and storage combination for programming."
                 )
             elif programming_score >= 0.50:
                 reasons.append(
-                    "Offers a reasonable processor and RAM combination for programming."
+                    "Offers a reasonable hardware combination for programming."
                 )
             else:
                 reasons.append(
                     "Considered for programming based on available hardware specifications."
                 )
 
-        # Multitasking suitability
         if preferences.get("multitasking"):
             ram = self._clean_value(product.get("ram", ""))
             ram_score = self._get_ram_suitability_score(ram)
@@ -1097,7 +1147,6 @@ class ProductRecommender:
                     "RAM capacity may be more suitable for lighter multitasking."
                 )
 
-        # Gaming suitability
         if preferences.get("gaming"):
             graphics = self._clean_value(
                 product.get("graphics", "")
@@ -1127,7 +1176,6 @@ class ProductRecommender:
                     "Gaming suitability is limited by missing graphics information."
                 )
 
-        # General search relevance
         if similarity_score >= 0.30:
             reasons.append(
                 "Also has strong textual relevance to your search."
@@ -1143,7 +1191,7 @@ class ProductRecommender:
             )
 
         return " ".join(reasons)
-    
+
     # ========================================================
     # RECOMMENDATION DIVERSITY (MMR)
     # ========================================================
@@ -1175,7 +1223,6 @@ class ProductRecommender:
             "recommendation_score"
         ].astype(float)
 
-        # Normalize relevance scores between 0 and 1.
         min_score = relevance.min()
         max_score = relevance.max()
 
@@ -1197,7 +1244,6 @@ class ProductRecommender:
 
         while remaining_positions and len(selected_positions) < top_k:
 
-            # Select the most relevant product first.
             if not selected_positions:
                 best_position = max(
                     remaining_positions,
@@ -1215,7 +1261,6 @@ class ProductRecommender:
                     for position in remaining_positions
                 ]
 
-                # Measure similarity against already selected products.
                 similarities = cosine_similarity(
                     self.product_vectors[
                         remaining_catalogue_indices
@@ -1247,6 +1292,34 @@ class ProductRecommender:
             remaining_positions.remove(best_position)
 
         return ranked.iloc[selected_positions]
+
+    # ========================================================
+    # QUERY NORMALIZATION
+    # ========================================================
+
+    @staticmethod
+    def _normalize_search_query(query: str) -> str:
+        """Normalize common category plurals without changing the original query."""
+
+        search_query = query.lower()
+
+        plural_aliases = {
+            "phones": "phone",
+            "smartphones": "smartphone",
+            "laptops": "laptop",
+            "headphones": "headphone",
+            "earphones": "earphone",
+            "earbuds": "earbud",
+        }
+
+        for plural, singular in plural_aliases.items():
+            search_query = re.sub(
+                rf"\b{plural}\b",
+                singular,
+                search_query,
+            )
+
+        return search_query
 
     # ========================================================
     # MAIN RECOMMENDATION METHOD
@@ -1314,7 +1387,11 @@ class ProductRecommender:
         # TF-IDF COSINE SIMILARITY
         # ----------------------------------------------------
 
-        query_vector = self.vectorizer.transform([query])
+        search_query = self._normalize_search_query(query)
+
+        query_vector = self.vectorizer.transform(
+            [search_query]
+        )
 
         similarities = cosine_similarity(
             query_vector,
