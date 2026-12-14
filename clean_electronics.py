@@ -393,11 +393,11 @@ ACCESSORY_PRODUCT_PATTERNS = [
 # SMARTPHONE CLASSIFICATION HELPERS
 # ============================================================
 
+
 def is_genuine_smartphone(text):
 
     text = normalize_text(text)
 
-    # A model mention in an accessory listing is not enough.
     compatibility_patterns = [
         r"\bcompatible with\b",
         r"\bcompatible for\b",
@@ -409,37 +409,70 @@ def is_genuine_smartphone(text):
     if matches_any(text, compatibility_patterns):
         return False
 
-    # Product titles can contain included chargers.
-    # Preserve these when the title indicates a phone bundle.
-    inclusion_patterns = [
-        r"\bwith\b",
-        r"\bincluded\b",
-        r"\bin the box\b",
-        r"\bin box\b",
-        r"\bcomes with\b",
-        r"\bto be purchased separately\b",
+    # Find the first recognised phone model and accessory term.
+    model_positions = [
+        match.start()
+        for pattern in SMARTPHONE_PATTERNS
+        if (match := re.search(pattern, text))
     ]
 
-    has_inclusion_language = matches_any(
-        text,
-        inclusion_patterns,
-    )
-
-    has_known_model = matches_any(
-        text,
-        SMARTPHONE_PATTERNS,
-    )
-
-    if not has_known_model:
+    if not model_positions:
         return False
 
-    # A title containing a model and an accessory word
-    # without bundle language is likely an accessory listing.
-    if (
-        matches_any(text, ACCESSORY_PRODUCT_PATTERNS)
-        and not has_inclusion_language
-    ):
-        return False
+    accessory_positions = [
+        match.start()
+        for pattern in ACCESSORY_PRODUCT_PATTERNS
+        if (match := re.search(pattern, text))
+    ]
+
+    first_model_position = min(model_positions)
+
+    # If the accessory appears before the phone model, the listing
+    # is describing an accessory compatible with that phone.
+    if accessory_positions:
+        if min(accessory_positions) < first_model_position:
+            return False
+
+    phone_product_patterns = [
+        r"\bsmartphone\b",
+        r"\bsmart phone\b",
+        r"\bmobile phone\b",
+        r"\bfeature phone\b",
+        r"\b\d+\s*gb\s*ram\b",
+        r"\b\d+\s*gb\s*(?:rom|storage)\b",
+        r"\b\d+\s*mah\b",
+        r"\b\d+\s*mp\b",
+        r"\b(?:amoled|oled|lcd)\s+display\b",
+    ]
+
+    has_phone_product_evidence = matches_any(
+        text,
+        phone_product_patterns,
+    )
+
+    bundle_patterns = [
+        r"\bcharger included\b",
+        r"\bincluded charger\b",
+        r"\bwith charger\b",
+        r"\bcharger in box\b",
+        r"\bwith charger in box\b",
+        r"\bwith travel adapter\b",
+        r"\btravel adapter to be purchased separately\b",
+        r"\bcomes with charger\b",
+    ]
+
+    has_bundle_language = matches_any(
+        text,
+        bundle_patterns,
+    )
+
+    has_accessory = matches_any(
+        text,
+        ACCESSORY_PRODUCT_PATTERNS,
+    )
+
+    if has_accessory:
+        return has_phone_product_evidence or has_bundle_language
 
     return True
 
@@ -487,9 +520,28 @@ PHONE_CASE_PATTERNS = [
     r"\bphone holder\b",
     r"\bphone stand\b",
     r"\bback cover\b",
+
+    # Cases whose titles mention the phone model after the word "case".
+    r"\b(?:hard|soft|plastic|silicone)\s+(?:plastic\s+)?case\b",
 ]
 
+# Accessories that must never be classified as smartphones,
+# even when their titles mention a genuine phone model.
 
+DEFINITIVE_PHONE_ACCESSORY_PATTERNS = [
+
+    # Phone stands, holders and mounts
+    r"\bmobile phone\b.*\b(?:stand|mount|holder|dock)\b",
+    r"\bphone\b.*\b(?:foldable|tabletop)\b.*\b(?:stand|holder|dock)\b",
+
+    # Repair glue
+    r"\bglue\s+for\s+(?:mobile|phone)\b",
+    r"\b(?:mobile|phone)\s+(?:repair\s+)?glue\b",
+
+    # Dustproof stickers and speaker mesh
+    r"\b(?:dustproof|anti[- ]dust)\b.*\b(?:sticker|mesh|protector)\b",
+    r"\bspeaker\s+mesh\b",
+]
 # ============================================================
 # UNSUPPORTED PRODUCTS
 # ============================================================
@@ -625,6 +677,7 @@ def is_accessory_only_listing(text):
 # CLASSIFICATION
 # ============================================================
 
+
 def classify_product(title):
 
     text = normalize_text(title)
@@ -643,28 +696,31 @@ def classify_product(title):
     if matches_any(text, OTHER_UNSUPPORTED_PATTERNS):
         return "Exclude", "Unrelated electronics", "unrelated_product"
 
-    # 3. Phone cases and screen protection.
+    # 3. Definitive phone accessories.
+    if matches_any(text, DEFINITIVE_PHONE_ACCESSORY_PATTERNS):
+        return "Exclude", "Accessory", "phone_accessory"
+
+    # 4. Phone cases and screen protection.
     if matches_any(text, PHONE_CASE_PATTERNS):
         return "Exclude", "Accessory", "phone_accessory"
 
-    # 4. Known smartphone models.
-    # Model detection checks for accessory/compatibility wording.
+    # 5. Genuine smartphones, including bundles with accessories.
     if is_genuine_smartphone(text):
         return "Keep", "Smartphone", "smartphone_model"
 
-    # 5. Standalone accessories.
+    # 6. Standalone accessories.
     if is_accessory_only_listing(text):
         return "Exclude", "Accessory", "standalone_accessory"
 
-    # 6. Generic explicit phone products.
+    # 7. Generic explicit phone products.
     if is_explicit_phone_product(text):
         return "Keep", "Smartphone", "explicit_smartphone"
 
-    # 7. Genuine audio products.
+    # 8. Genuine audio products.
     if matches_any(text, AUDIO_PATTERNS):
         return "Keep", "Audio", "audio_product"
 
-    # 8. Compatibility-only listings.
+    # 9. Compatibility-only listings.
     if matches_any(
         text,
         [
@@ -678,7 +734,6 @@ def classify_product(title):
         return "Exclude", "Accessory", "compatibility_accessory"
 
     return "Review", "Uncertain product type", "manual_review"
-
 
 # ============================================================
 # BUILT-IN TESTS
@@ -767,6 +822,20 @@ CLASSIFICATION_TESTS = [
     ),
     (
         "Magnetic Wireless Charger 3 in 1",
+        "Exclude", "Accessory"
+    ),
+
+    # Accessory-first listings mentioning genuine phone models
+    (
+        "Wayona USB Type C to USB Nylon Braided Quick Charger Cable for Smartphone Samsung Galaxy S21",
+        "Exclude", "Accessory"
+    ),
+    (
+        "Fast Quick Type C Charger for Samsung Galaxy M32 Original Mobile Charger",
+        "Exclude", "Accessory"
+    ),
+    (
+        "Frexcez 5V/4A USB Vooc Flash Power Adapter Cable Wall Charger for Oppo F11 Pro",
         "Exclude", "Accessory"
     ),
 
@@ -926,6 +995,42 @@ CLASSIFICATION_TESTS = [
     (
         "Unknown electronic gadget XYZ",
         "Review", "Uncertain product type"
+    ),
+
+        # Additional smartphone accessory false-positive tests
+    (
+        "ELV Aluminum Adjustable Mobile Phone Foldable Tabletop Stand Dock Mount",
+        "Exclude", "Accessory"
+    ),
+    (
+        "ELV Aluminium Adjustable Mobile Phone Foldable Holder Tabletop Stand",
+        "Exclude", "Accessory"
+    ),
+    (
+        "B7000 Glue for Mobile Phone 50ML",
+        "Exclude", "Accessory"
+    ),
+    (
+        "Avedia Mobile Phone Dustproof Net Stickers Speaker Mesh Anti Dust Proof Adhesive Sticker",
+        "Exclude", "Accessory"
+    ),
+    (
+        "MahadealzDesign Mobile Phone Dustproof Net Stickers Speaker Mesh Anti Dust Proof Self Adhesive Protector",
+        "Exclude", "Accessory"
+    ),
+    (
+        "CEDO Hard Plastic Case OnePlus Nord CE 2 Lite with Rotating Ring Holder",
+        "Exclude", "Accessory"
+    ),
+
+    # Genuine smartphones with bundled accessories must still pass
+    (
+        "Redmi Note 11 smartphone with 33W Charger Included",
+        "Keep", "Smartphone"
+    ),
+    (
+        "Samsung Galaxy M33 5G with Travel Adapter",
+        "Keep", "Smartphone"
     ),
 ]
 
