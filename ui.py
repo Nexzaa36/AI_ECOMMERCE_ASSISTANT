@@ -1,11 +1,13 @@
 
 import base64
+import json
 import re
 import html as html_lib
 
 import streamlit as st
 
 from product_service import get_product_service
+from llm_service import GroqLLMService
 
 
 # ==========================================
@@ -15,6 +17,207 @@ from product_service import get_product_service
 @st.cache_resource
 def load_product_service():
     return get_product_service()
+
+
+# ==========================================
+# GROQ LLM SERVICE
+# ==========================================
+
+@st.cache_resource
+def load_llm_service():
+    return GroqLLMService()
+
+
+def generate_llm_response(prompt, system_instruction=None):
+    """
+    Generates a conversational response using Groq.
+
+    Previous conversation messages are passed as context.
+    The current user message is excluded from history because
+    generate_response() adds the current prompt itself.
+    """
+
+    try:
+        llm = load_llm_service()
+
+        messages = st.session_state.get("messages", [])
+
+        conversation_history = [
+            {
+                "role": message["role"],
+                "content": message["content"],
+            }
+            for message in messages[:-1]
+            if (
+                message.get("role") in ("user", "assistant")
+                and message.get("content")
+            )
+        ]
+
+        return llm.generate_response(
+            prompt=prompt,
+            conversation_history=conversation_history[-8:],
+            system_instruction=system_instruction,
+        )
+
+    except Exception as error:
+        print(f"Groq LLM error: {error}")
+        return None
+
+
+def _prepare_products_for_llm(products):
+    """
+    Creates a restricted, JSON-serializable representation
+    of real catalogue products.
+
+    Only existing product information is passed to Groq.
+    """
+
+    llm_products = []
+
+    for product in products:
+        price, price_label = _format_product_price(product)
+
+        llm_products.append({
+            "name": _clean_product_value(product.get("name")),
+            "brand": _clean_product_value(product.get("brand")),
+            "category": _clean_product_value(product.get("category")),
+            "price": price,
+            "price_status": price_label,
+            "rating": _clean_product_value(product.get("rating")),
+            "num_reviews": _clean_product_value(
+                product.get("num_reviews")
+            ),
+            "processor": _clean_product_value(
+                product.get("processor")
+            ),
+            "ram": _clean_product_value(product.get("ram")),
+            "storage": _clean_product_value(product.get("storage")),
+            "graphics": _clean_product_value(
+                product.get("graphics")
+            ),
+            "display": _clean_product_value(
+                product.get("display")
+            ),
+            "operating_system": _clean_product_value(
+                product.get("operating_system")
+            ),
+            "specs": _clean_product_value(product.get("specs")),
+            "key_features": _clean_product_value(
+                product.get("key_features")
+            ),
+            "best_for": _clean_product_value(product.get("best_for")),
+            "description": _clean_product_value(
+                product.get("description")
+            ),
+            "recommendation_reason": _clean_product_value(
+                product.get("recommendation_reason")
+            ),
+            "recommendation_strength": _clean_product_value(
+                product.get("recommendation_strength")
+            ),
+            "in_stock": _clean_product_value(product.get("in_stock")),
+        })
+
+    return llm_products
+
+
+def generate_product_explanation(prompt, products):
+    """
+    Asks Groq to explain recommendations using only
+    the products returned by the Python recommendation engine.
+    """
+
+    product_data = _prepare_products_for_llm(products)
+
+    system_instruction = """
+You are ShopMate AI, an intelligent e-commerce shopping assistant.
+
+Your task is to explain product recommendations to the user.
+
+STRICT RULES:
+
+1. Use only the product information supplied in the user message.
+2. Never invent product names, prices, specifications, ratings,
+   availability, features, or review counts.
+3. Do not modify or replace the products selected by the
+   application's recommendation engine.
+4. If a specification is unavailable, do not guess it.
+5. Clearly distinguish catalogue prices from verified current prices.
+6. Do not describe catalogue prices as live or verified prices.
+7. Explain why the returned products may suit the user's requirements.
+8. Keep the response concise, natural, and useful.
+9. You may compare the supplied products using their actual data.
+10. Do not recommend products that are not in the supplied data.
+
+The Python recommendation engine is responsible for product
+filtering and ranking. You are responsible only for explaining
+the returned results.
+"""
+
+    explanation_prompt = f"""
+The user asked:
+
+{prompt}
+
+The Python recommendation engine returned these products:
+
+{json.dumps(product_data, indent=2, ensure_ascii=False, default=str)}
+
+Explain these recommendations to the user.
+
+Mention relevant differences between the products when useful.
+Do not repeat every specification because the product cards
+will display the detailed information separately.
+"""
+
+    return generate_llm_response(
+        explanation_prompt,
+        system_instruction=system_instruction,
+    )
+
+
+def generate_comparison_explanation(prompt, products):
+    """
+    Generates a comparison summary using actual catalogue data.
+    """
+
+    product_data = _prepare_products_for_llm(products)
+
+    system_instruction = """
+You are ShopMate AI, an e-commerce product comparison assistant.
+
+Compare only the products supplied in the user's message.
+
+Rules:
+- Never invent specifications, prices, ratings, or features.
+- Never assume a missing specification.
+- Clearly identify unavailable information.
+- Do not claim that catalogue prices are live verified prices.
+- Explain meaningful differences using the supplied information.
+- Do not declare a universal winner.
+- If one product is better for a particular use case, explain why
+  using only the available product data.
+- Keep the comparison concise and easy to understand.
+"""
+
+    comparison_prompt = f"""
+The user requested:
+
+{prompt}
+
+Compare these actual catalogue products:
+
+{json.dumps(product_data, indent=2, ensure_ascii=False, default=str)}
+
+Explain the most important differences and which product may
+be more suitable for different needs.
+"""
+
+    return generate_llm_response(
+        comparison_prompt,
+        system_instruction=system_instruction,
+    )
 
 
 # ==========================================
@@ -81,6 +284,7 @@ def _convert_budget_amount(amount, unit=None):
 
     if unit in ("k", "thousand"):
         value *= 1000
+
     elif unit in ("lakh", "lakhs"):
         value *= 100000
 
@@ -292,9 +496,11 @@ def get_recommendations(prompt):
 
     detected_category = extract_category(prompt)
     detected_budget = extract_budget(prompt)
+
     detected_min_budget, detected_max_budget = extract_budget_range(
         prompt
     )
+
     detected_brand = extract_brand(prompt)
 
     # A new category starts a fresh filter context.
@@ -327,9 +533,7 @@ def get_recommendations(prompt):
 
     service = load_product_service()
 
-    # When a minimum budget exists, retrieve a larger candidate
-    # set so filtering the lower boundary does not only inspect
-    # the first 10 recommendations.
+    # Retrieve a larger candidate set when a minimum budget exists.
     requested_count = 300 if minimum_budget is not None else 10
 
     results = service.get_recommendations(
@@ -340,7 +544,7 @@ def get_recommendations(prompt):
         top_k=requested_count,
     )
 
-    # Apply the minimum budget after ProductService has applied
+    # Apply the minimum budget after ProductService applies
     # the maximum budget.
     if minimum_budget is not None and not results.empty:
         results = results.copy()
@@ -471,7 +675,6 @@ def _format_product_price(product):
     price = product.get("matched_price_inr")
 
     if not price_type:
-
         verification_status = _clean_product_value(
             product.get("verification_status")
         ).lower()
@@ -717,9 +920,7 @@ def render_sidebar():
 
         st.divider()
 
-        html('<div class="side-title">Project Status</div>')
-        html('<div class="status-warn">🟡 MongoDB: not connected</div>')
-        html('<div class="status-warn">🟡 AI: integration pending</div>')
+        
 
         st.write("")
         st.caption("Demo catalogue currently contains 300 products.")
@@ -779,20 +980,39 @@ def process_prompt(prompt):
         "content": prompt,
     })
 
-    # Greeting handling.
+    # --------------------------------------
+    # GREETING HANDLING WITH GROQ
+    # --------------------------------------
+
     if is_greeting(prompt):
-        st.session_state.messages.append({
-            "role": "assistant",
-            "content": (
+        response = generate_llm_response(
+            prompt=(
+                f"The user greeted you with: {prompt}\n\n"
+                "Respond naturally as ShopMate AI. Briefly introduce "
+                "yourself and explain that you can help with laptops, "
+                "smartphones, headphones, and earbuds."
+            )
+        )
+
+        if not response:
+            response = (
                 "Hello! Welcome to ShopMate AI.\n\n"
                 "I can help you explore laptops, smartphones, "
                 "headphones and earbuds. Tell me what you're "
                 "looking for, your budget and what matters most to you!"
-            ),
+            )
+
+        st.session_state.messages.append({
+            "role": "assistant",
+            "content": response,
         })
+
         return
 
-    # Currency validation.
+    # --------------------------------------
+    # CURRENCY VALIDATION
+    # --------------------------------------
+
     currency = extract_currency(prompt)
 
     if currency != "INR":
@@ -805,33 +1025,61 @@ def process_prompt(prompt):
                 "'Suggest a laptop under ₹50,000'."
             ),
         })
+
         return
 
-    # Comparison handling.
+    # --------------------------------------
+    # PRODUCT COMPARISON
+    # --------------------------------------
+
     if is_comparison_request(prompt):
         products = find_comparison_products(prompt)
 
         if len(products) >= 2:
-            st.session_state.messages.append({
-                "role": "assistant",
-                "content": (
+            explanation = generate_comparison_explanation(
+                prompt,
+                products,
+            )
+
+            if not explanation:
+                explanation = (
                     "Here is the side-by-side comparison "
                     "you requested:"
-                ),
+                )
+
+            st.session_state.messages.append({
+                "role": "assistant",
+                "content": explanation,
                 "comparison_products": products,
             })
 
         else:
-            st.session_state.messages.append({
-                "role": "assistant",
-                "content": (
+            response = generate_llm_response(
+                prompt=(
+                    f"The user wants a product comparison: {prompt}\n\n"
+                    "No two matching products could be identified. "
+                    "Ask the user to mention two product names or "
+                    "first request product recommendations."
+                )
+            )
+
+            if not response:
+                response = (
                     "Sure! Which products would you like me to compare? "
                     "You can mention two or more product names, or first "
                     "ask me to find some products."
-                ),
+                )
+
+            st.session_state.messages.append({
+                "role": "assistant",
+                "content": response,
             })
 
         return
+
+    # --------------------------------------
+    # SHOPPING INTENT DETECTION
+    # --------------------------------------
 
     category = extract_category(prompt)
     budget = extract_budget(prompt)
@@ -864,17 +1112,40 @@ def process_prompt(prompt):
         for word in shopping_words
     )
 
+    # --------------------------------------
+    # GENERAL CONVERSATION WITH GROQ
+    # --------------------------------------
+
     if not shopping_context and not has_shopping_intent:
-        st.session_state.messages.append({
-            "role": "assistant",
-            "content": (
+        response = generate_llm_response(
+            prompt=(
+                f"The user said: {prompt}\n\n"
+                "Respond naturally and helpfully as ShopMate AI. "
+                "You can answer general conversational questions, "
+                "but guide the conversation toward finding suitable "
+                "electronics when appropriate. Do not claim to have "
+                "searched the product catalogue."
+            )
+        )
+
+        if not response:
+            response = (
                 "I'm your shopping assistant!\n\n"
                 "Tell me what you're shopping for and I'll help "
                 "you explore suitable products. You can ask questions "
                 "naturally, just like talking to an AI assistant."
-            ),
+            )
+
+        st.session_state.messages.append({
+            "role": "assistant",
+            "content": response,
         })
+
         return
+
+    # --------------------------------------
+    # PYTHON RECOMMENDATION ENGINE
+    # --------------------------------------
 
     (
         products,
@@ -892,7 +1163,24 @@ def process_prompt(prompt):
 
     st.session_state.last_recommendations = product_ids
 
+    # --------------------------------------
+    # PRODUCTS FOUND
+    # --------------------------------------
+
     if products:
+        # Groq explains the real results.
+        explanation = generate_product_explanation(
+            prompt,
+            products,
+        )
+
+        # Deterministic fallback if Groq is unavailable.
+        if not explanation:
+            explanation = (
+                f"I found **{len(products)} matching product(s)** "
+                "in our electronics catalogue."
+            )
+
         response = (
             f"I found **{len(products)} matching product(s)** "
             "in our electronics catalogue.\n\n"
@@ -913,13 +1201,18 @@ def process_prompt(prompt):
         if brand:
             response += f"**Brand:** {brand}\n\n"
 
-        response += "Here are the recommended products:"
+        response += explanation
+        response += "\n\nHere are the recommended products:"
 
         st.session_state.messages.append({
             "role": "assistant",
             "content": response,
             "products": products,
         })
+
+    # --------------------------------------
+    # NO PRODUCTS FOUND
+    # --------------------------------------
 
     else:
         response = (
@@ -1062,15 +1355,18 @@ def render_about():
 
     st.markdown(
         "- Python and Streamlit\n"
-        "- Hugging Face LLM\n"
-        "- MongoDB Atlas\n"
+        "- Groq API (LLM integration)\n"
+        "- TF-IDF and cosine similarity\n"
         "- Scikit-learn\n"
-        "- Pandas"
+        "- Pandas\n"
+        "- Local product catalogue"
     )
 
     st.info(
-        "The current version uses a local product catalogue. "
-        "Database and LLM integration are planned next."
+        "Groq handles conversational responses and product explanations. "
+        "The Python recommendation engine handles catalogue filtering "
+        "and product ranking. The current version uses a local product "
+        "catalogue; MongoDB integration is not connected yet."
     )
 
 
@@ -1089,6 +1385,6 @@ def render_app():
 
     html("""
     <div class="footer-text">
-      ShopMate AI • Built with Python and Streamlit
+      ShopMate AI • Built with Python, Streamlit and Groq
     </div>
     """)

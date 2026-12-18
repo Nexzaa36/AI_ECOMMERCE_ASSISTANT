@@ -24,3 +24,4 @@ urllib3==2.8.0
 python-dotenv
 streamlit
 pandas
+groq==1.7.0
