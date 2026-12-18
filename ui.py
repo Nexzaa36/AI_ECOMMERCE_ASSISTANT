@@ -76,66 +76,122 @@ def extract_currency(prompt):
     return "INR"
 
 
-def extract_budget(prompt):
-    query = prompt.lower().replace(",", "")
+def _convert_budget_amount(amount, unit=None):
+    value = float(amount)
 
-    match = re.search(
+    if unit in ("k", "thousand"):
+        value *= 1000
+    elif unit in ("lakh", "lakhs"):
+        value *= 100000
+
+    return int(value)
+
+
+def extract_budget_range(prompt):
+    """
+    Returns (minimum_budget, maximum_budget).
+
+    Examples:
+        between ₹20,000 and ₹35,000 -> (20000, 35000)
+        between 20k and 35k         -> (20000, 35000)
+        from 20,000 to 35,000       -> (20000, 35000)
+
+    Returns (None, None) when no range is detected.
+    """
+
+    query = (
+        prompt.lower()
+        .replace(",", "")
+        .replace("\u20b9", "rs ")
+    )
+
+    amount = r"(\d+(?:\.\d+)?)"
+    unit = r"(k|thousand|lakh|lakhs)?"
+    currency = r"(?:rs\.?\s*)?"
+
+    patterns = [
+        (
+            rf"\bbetween\s*{currency}{amount}\s*{unit}"
+            rf"\s+and\s+{currency}{amount}\s*{unit}\b"
+        ),
+        (
+            rf"\bfrom\s*{currency}{amount}\s*{unit}"
+            rf"\s+to\s+{currency}{amount}\s*{unit}\b"
+        ),
+    ]
+
+    for pattern in patterns:
+        match = re.search(pattern, query, re.IGNORECASE)
+
+        if match:
+            minimum = _convert_budget_amount(
+                match.group(1),
+                match.group(2),
+            )
+
+            maximum = _convert_budget_amount(
+                match.group(3),
+                match.group(4),
+            )
+
+            return min(minimum, maximum), max(minimum, maximum)
+
+    return None, None
+
+
+def extract_budget(prompt):
+    """
+    Extracts the maximum/target budget.
+
+    For a range, returns the upper limit.
+    """
+
+    minimum, maximum = extract_budget_range(prompt)
+
+    if maximum is not None:
+        return maximum
+
+    query = (
+        prompt.lower()
+        .replace(",", "")
+        .replace("\u20b9", "rs ")
+    )
+
+    pattern = (
         r"(?:under|below|less than|within|"
         r"budget(?:\s+of)?|up\s+to|upto|"
         r"for|around|approximately|approx\.?)"
-        r"\s*(?:₹|rs\.?\s*)?"
+        r"\s*(?:rs\.?\s*)?"
         r"(\d+(?:\.\d+)?)"
-        r"\s*(k|thousand|lakh|lakhs)?\b",
-        query,
+        r"\s*(k|thousand|lakh|lakhs)?\b"
     )
+
+    match = re.search(pattern, query, re.IGNORECASE)
 
     if not match:
         return None
 
-    amount = float(match.group(1))
-    unit = match.group(2)
-
-    if unit in ("k", "thousand"):
-        amount *= 1000
-
-    elif unit in ("lakh", "lakhs"):
-        amount *= 100000
-
-    return int(amount)
+    return _convert_budget_amount(
+        match.group(1),
+        match.group(2),
+    )
 
 
 def extract_category(prompt):
     query = prompt.lower()
 
-    # The dataset has separate Headphones and Earbuds categories.
-    # Do not return "Audio": that category does not exist in the dataset.
-
-    if re.search(
-        r"\b(earbuds?|earphones?)\b",
-        query,
-    ):
+    if re.search(r"\b(earbuds?|earphones?)\b", query):
         return "Earbuds"
 
-    if re.search(
-        r"\b(headphones?|headsets?)\b",
-        query,
-    ):
+    if re.search(r"\b(headphones?|headsets?)\b", query):
         return "Headphones"
 
-    if re.search(
-        r"\b(laptops?|notebooks?|computers?)\b",
-        query,
-    ):
+    if re.search(r"\b(laptops?|notebooks?|computers?)\b", query):
         return "Laptop"
 
-    if re.search(
-        r"\b(smart\s*phones?|mobiles?|phones?)\b",
-        query,
-    ):
+    if re.search(r"\b(smart\s*phones?|mobiles?|phones?)\b", query):
         return "Smartphone"
 
-    # Generic audio/speaker queries do not map to a
-    # category that exists in the current catalogue.
     return None
 
 
@@ -195,21 +251,56 @@ def is_comparison_request(prompt):
 
 
 # ==========================================
+# PRICE FILTER HELPER
+# ==========================================
+
+def _get_product_price_for_filter(product):
+    """
+    Gets the price used for budget-range filtering.
+
+    Prioritizes the matched price supplied by ProductService.
+    Falls back to the catalogue price when necessary.
+    """
+
+    for key in [
+        "matched_price_inr",
+        "price_inr",
+    ]:
+        value = product.get(key)
+
+        try:
+            price = float(value)
+
+            if price > 0 and price != float("inf"):
+                return price
+
+        except (TypeError, ValueError, OverflowError):
+            continue
+
+    return None
+
+
+# ==========================================
 # RECOMMENDATION SEARCH
 # ==========================================
 
 def get_recommendations(prompt):
     previous_category = st.session_state.get("last_category")
     previous_budget = st.session_state.get("last_budget")
+    previous_min_budget = st.session_state.get("last_min_budget")
     previous_brand = st.session_state.get("last_brand")
 
     detected_category = extract_category(prompt)
     detected_budget = extract_budget(prompt)
+    detected_min_budget, detected_max_budget = extract_budget_range(
+        prompt
+    )
     detected_brand = extract_brand(prompt)
 
     # A new category starts a fresh filter context.
     if detected_category:
         previous_budget = None
+        previous_min_budget = None
         previous_brand = None
 
     category = detected_category or previous_category
@@ -220,25 +311,68 @@ def get_recommendations(prompt):
         else previous_budget
     )
 
+    minimum_budget = (
+        detected_min_budget
+        if detected_min_budget is not None
+        else previous_min_budget
+    )
+
     brand = detected_brand or previous_brand
 
+    # Store conversation context.
     st.session_state.last_category = category
     st.session_state.last_budget = budget
+    st.session_state.last_min_budget = minimum_budget
     st.session_state.last_brand = brand
 
     service = load_product_service()
+
+    # When a minimum budget exists, retrieve a larger candidate
+    # set so filtering the lower boundary does not only inspect
+    # the first 10 recommendations.
+    requested_count = 300 if minimum_budget is not None else 10
 
     results = service.get_recommendations(
         query=prompt,
         category=category,
         brand=brand,
         budget_inr=budget,
-        top_k=10,
+        top_k=requested_count,
     )
+
+    # Apply the minimum budget after ProductService has applied
+    # the maximum budget.
+    if minimum_budget is not None and not results.empty:
+        results = results.copy()
+
+        results["_filter_price"] = results.apply(
+            lambda row: _get_product_price_for_filter(
+                row.to_dict()
+            ),
+            axis=1,
+        )
+
+        results = results[
+            results["_filter_price"].notna()
+            & (results["_filter_price"] >= minimum_budget)
+        ]
+
+        results = results.drop(
+            columns=["_filter_price"],
+            errors="ignore",
+        )
+
+        results = results.head(10)
 
     products = results.to_dict(orient="records")
 
-    return products, category, budget, brand
+    return (
+        products,
+        category,
+        budget,
+        brand,
+        minimum_budget,
+    )
 
 
 # ==========================================
@@ -336,8 +470,6 @@ def _format_product_price(product):
 
     price = product.get("matched_price_inr")
 
-    # Fallback for comparison products that do not have
-    # recommendation-enriched price metadata.
     if not price_type:
 
         verification_status = _clean_product_value(
@@ -359,7 +491,6 @@ def _format_product_price(product):
         else:
             return "Price unavailable", "Price not verified"
 
-    # Use the appropriate source price.
     if price is None:
         if price_type == "catalogue":
             price = product.get("price_inr")
@@ -602,6 +733,7 @@ def render_sidebar():
                 "last_recommendations",
                 "last_category",
                 "last_budget",
+                "last_min_budget",
                 "last_brand",
             ]:
                 st.session_state.pop(key, None)
@@ -703,6 +835,7 @@ def process_prompt(prompt):
 
     category = extract_category(prompt)
     budget = extract_budget(prompt)
+    minimum_budget, maximum_budget = extract_budget_range(prompt)
     brand = extract_brand(prompt)
 
     shopping_context = (
@@ -743,9 +876,13 @@ def process_prompt(prompt):
         })
         return
 
-    products, category, budget, brand = get_recommendations(
-        prompt
-    )
+    (
+        products,
+        category,
+        budget,
+        brand,
+        minimum_budget,
+    ) = get_recommendations(prompt)
 
     product_ids = [
         product["product_id"]
@@ -762,7 +899,13 @@ def process_prompt(prompt):
             f"**Category:** {category or 'All categories'}\n\n"
         )
 
-        if budget is not None:
+        if minimum_budget is not None and budget is not None:
+            response += (
+                f"**Budget range:** INR {minimum_budget:,.0f} "
+                f"– INR {budget:,.0f}\n\n"
+            )
+
+        elif budget is not None:
             response += (
                 f"**Maximum / target budget:** INR {budget:,.0f}\n\n"
             )
@@ -784,7 +927,13 @@ def process_prompt(prompt):
             "requirements in the catalogue.\n\n"
         )
 
-        if budget is not None:
+        if minimum_budget is not None and budget is not None:
+            response += (
+                f"No matching products were found in the budget range "
+                f"INR {minimum_budget:,.0f} – INR {budget:,.0f}.\n\n"
+            )
+
+        elif budget is not None:
             response += (
                 f"No matching products with an eligible INR price "
                 f"were found within your budget of INR {budget:,.0f}.\n\n"

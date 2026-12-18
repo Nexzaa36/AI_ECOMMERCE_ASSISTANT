@@ -240,10 +240,17 @@ class ProductRecommender:
                     extracted
                 )
 
-        # Extract RAM and storage from specs.memory_storage.
+        
+        # Extract RAM and storage from laptop and smartphone specifications.
         combined_memory_storage = lookups.apply(
             lambda lookup: cls._clean_value(
                 lookup.get("memorystorage", "")
+            )
+        )
+
+        smartphone_storage_ram = lookups.apply(
+            lambda lookup: cls._clean_value(
+                lookup.get("storageram", "")
             )
         )
 
@@ -261,6 +268,7 @@ class ProductRecommender:
             )
         )
 
+        # Extract laptop SSD/HDD storage.
         extracted_storage = combined_memory_storage.apply(
             lambda value: (
                 match.group(0).strip()
@@ -275,6 +283,29 @@ class ProductRecommender:
                 else ""
             )
         )
+
+        # Extract smartphone storage from values such as:
+        # 256GB / 12GB RAM
+        phone_storage = smartphone_storage_ram.apply(
+            lambda value: (
+                match.group(0).strip()
+                if (
+                    match := re.match(
+                        r"\s*\d+(?:\.\d+)?\s*(?:tb|gb)\b",
+                        value,
+                        flags=re.IGNORECASE,
+                    )
+                )
+                else ""
+            )
+        )
+
+        # Keep existing laptop storage; use smartphone storage as fallback.
+        extracted_storage = extracted_storage.where(
+            extracted_storage != "",
+            phone_storage
+        )
+
 
         for target, extracted in (
             ("ram", extracted_ram),
@@ -1803,19 +1834,22 @@ class ProductRecommender:
 
         # REMOVE IRRELEVANT RESULTS
 
+        
+        # REMOVE IRRELEVANT RESULTS
+
         if has_preferences:
             ranked = ranked[
                 (ranked["similarity_score"] > 0)
                 | (ranked["preference_score"] > 0)
             ]
 
-        else:
-            ranked = ranked[
-                ranked["similarity_score"] > 0
-            ]
+        # Without explicit use-case preferences, retain candidates
+        # already filtered by category, budget and hardware.
+        # Zero similarity products remain eligible as fallback matches.
 
         if ranked.empty:
             return pd.DataFrame()
+
 
         # INITIAL RANKING
 
