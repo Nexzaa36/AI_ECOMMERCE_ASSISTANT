@@ -32,8 +32,6 @@ desktop.ini
 ROADMAP.txt
 information.txt
 
-# Raw datasets
-data/raw/
 
 # Python build artifacts
 build/
