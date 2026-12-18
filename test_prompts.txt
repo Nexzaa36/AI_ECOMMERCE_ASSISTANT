@@ -1,0 +1,37 @@
+1. Basic product search
+1. Find wireless noise-cancelling headphones.
+2. Show me wireless earbuds with good battery life.
+3. Recommend a smartphone with a good camera.
+4. Find a laptop suitable for programming.
+2. Technical specifications
+5. Find a laptop with at least 16GB RAM and 512GB SSD.
+6. Recommend laptops with Ryzen 7 processors.
+7. Show me smartphones with at least 256GB storage.
+8. Find headphones with active noise cancellation.
+3. Budget-based recommendations
+9. Find me a laptop under ₹80,000.
+10. Recommend earbuds under ₹5,000.
+11. Show me smartphones between ₹20,000 and ₹35,000.
+12. Find the best headphones under ₹10,000.
+4. Brand preferences
+13. Show me Samsung smartphones.
+14. Recommend Apple laptops for programming.
+15. Find Sony wireless headphones.
+5. Conversational follow-ups
+16. Find me a laptop for programming with at least 16GB RAM.
+
+Follow up with:
+Can you show me only the ones with 1TB SSD?
+
+17. Recommend wireless earbuds.
+
+Follow up with:
+Which one has the best battery life?
+
+18. Find smartphones under ₹30,000.
+
+Follow up with:
+Show me Samsung options only.
+6. Comparison and edge cases
+19. Compare the top 3 laptops for programming.
+20. Find me a gaming laptop with 32GB RAM, RTX 4060, and 1TB SSD.
