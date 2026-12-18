@@ -12,13 +12,22 @@ BASE_DIR = Path(__file__).resolve().parent
 CATALOGUE_PATH = (
     BASE_DIR
     / "data"
-    / "processed"
-    / "products_staging.csv"
+    / "raw"
+    / "products.csv"
 )
 
 SUPPORTED_CATEGORIES = {
     "laptop": "Laptop",
+    "laptops": "Laptop",
     "smartphone": "Smartphone",
+    "smartphones": "Smartphone",
+    "phone": "Smartphone",
+    "phones": "Smartphone",
+    "mobile": "Smartphone",
+    "headphone": "Headphones",
+    "headphones": "Headphones",
+    "earbud": "Earbuds",
+    "earbuds": "Earbuds",
     "audio": "Audio",
 }
 
@@ -49,6 +58,16 @@ class ProductService:
 
         return pd.to_numeric(series, errors="coerce")
 
+    @staticmethod
+    def _normalise_category(value: str) -> str:
+
+        category = str(value).strip().lower()
+
+        return SUPPORTED_CATEGORIES.get(
+            category,
+            str(value).strip()
+        )
+
     def _load_catalogue(self):
 
         if not self.catalogue_path.exists():
@@ -63,6 +82,12 @@ class ProductService:
 
         if products.empty:
             raise ValueError("The product catalogue contains no records.")
+
+        # Support both the new dataset and the older catalogue format.
+        if "product_id" not in products.columns and "id" in products.columns:
+            products = products.rename(
+                columns={"id": "product_id"}
+            )
 
         required_columns = ["product_id", "name", "category"]
 
@@ -79,19 +104,30 @@ class ProductService:
 
         products = products.dropna(subset=["name"]).copy()
 
-        products["name"] = products["name"].astype(str).str.strip()
+        products["name"] = (
+            products["name"]
+            .astype(str)
+            .str.strip()
+        )
 
         products = products[
             products["name"] != ""
         ].reset_index(drop=True)
 
-        products["category"] = (
-            products["category"]
-            .fillna("")
+        products["product_id"] = (
+            products["product_id"]
             .astype(str)
             .str.strip()
         )
 
+        products["category"] = (
+            products["category"]
+            .fillna("")
+            .apply(self._normalise_category)
+        )
+
+        # Preserve the original specifications and feature columns.
+        # These will be used by the recommendation engine.
         self.products = products
 
         print(
@@ -99,13 +135,21 @@ class ProductService:
             f"{len(self.products)} products"
         )
 
+        print(
+            "Categories:",
+            self.products["category"].value_counts().to_dict()
+        )
+
     def _get_effective_inr_prices(self) -> pd.DataFrame:
         """
-        Determine which products have a usable INR price.
+        Determine usable INR prices.
 
-        Current prices are accepted only when marked verified.
-        Historical INR prices are accepted for Audio and Smartphone.
-        Laptop source prices are never assumed to be INR.
+        New dataset:
+        Accept price_inr as a catalogue price.
+
+        Older dataset:
+        Accept current prices only when explicitly verified.
+        Historical INR prices retain their previous restrictions.
         """
 
         products = self.products.copy()
@@ -130,28 +174,46 @@ class ProductService:
                 products["historical_price_inr"]
             )
 
-        verification = (
-            products.get(
-                "verification_status",
-                pd.Series("", index=products.index)
+        has_verification_column = (
+            "verification_status" in products.columns
+        )
+
+        if has_verification_column:
+
+            verification = (
+                products["verification_status"]
+                .fillna("")
+                .astype(str)
+                .str.strip()
+                .str.lower()
             )
-            .fillna("")
-            .astype(str)
-            .str.strip()
-            .str.lower()
-        )
 
-        # Accept only an explicitly verified current INR price.
-        current_is_verified = verification.eq("verified_current")
+            current_is_verified = verification.eq(
+                "verified_current"
+            )
 
-        effective_prices = current_prices.where(
-            current_is_verified
-        )
+        else:
+            # The new dataset has catalogue prices but no
+            # verification metadata.
+            current_is_verified = pd.Series(
+                False,
+                index=products.index
+            )
+
+        if has_verification_column:
+
+            effective_prices = current_prices.where(
+                current_is_verified
+            )
+
+        else:
+
+            effective_prices = current_prices.copy()
 
         category = products["category"].str.lower()
 
         historical_is_allowed = category.isin(
-            ["audio", "smartphone"]
+            ["audio", "headphones", "earbuds", "smartphone"]
         )
 
         use_historical = (
@@ -172,6 +234,13 @@ class ProductService:
             effective_prices.notna() & current_is_verified,
             "price_type"
         ] = "verified_current"
+
+        if not has_verification_column:
+
+            products.loc[
+                current_prices.notna(),
+                "price_type"
+            ] = "catalogue"
 
         products.loc[
             use_historical & historical_prices.notna(),
@@ -207,12 +276,8 @@ class ProductService:
         products = self.products.copy()
 
         if category:
-            category_key = category.strip().lower()
 
-            category_value = SUPPORTED_CATEGORIES.get(
-                category_key,
-                category.strip()
-            )
+            category_value = self._normalise_category(category)
 
             products = products[
                 products["category"].str.lower()
@@ -220,6 +285,7 @@ class ProductService:
             ]
 
         if brand:
+
             if "brand" not in products.columns:
                 return pd.DataFrame()
 
@@ -273,12 +339,8 @@ class ProductService:
         candidates = self.products.copy()
 
         if category:
-            category_key = category.strip().lower()
 
-            category_value = SUPPORTED_CATEGORIES.get(
-                category_key,
-                category.strip()
-            )
+            category_value = self._normalise_category(category)
 
             candidates = candidates[
                 candidates["category"].str.lower()
@@ -286,6 +348,7 @@ class ProductService:
             ]
 
         if brand:
+
             if "brand" not in candidates.columns:
                 return pd.DataFrame()
 
@@ -300,7 +363,7 @@ class ProductService:
                 )
             ]
 
-        # Apply budget filtering while preserving original catalogue indices.
+        # Apply budget filtering.
         if budget_inr is not None:
 
             priced_products = self._get_effective_inr_prices()
@@ -329,8 +392,6 @@ class ProductService:
         if results.empty:
             return results
 
-        # Attach price metadata using product_id because the
-        # recommender resets its result index.
         price_data = self._get_effective_inr_prices()[
             ["product_id", "matched_price_inr", "price_type"]
         ]
