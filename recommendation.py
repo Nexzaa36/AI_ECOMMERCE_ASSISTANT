@@ -1,4 +1,5 @@
 
+import json
 import re
 from typing import Optional, Sequence
 
@@ -19,6 +20,9 @@ TEXT_FIELDS = [
     "display",
     "graphics",
     "operating_system",
+    "specs",
+    "key_features",
+    "best_for",
     "description",
     "use_cases",
 ]
@@ -43,10 +47,104 @@ class ProductRecommender:
 
     @staticmethod
     def _clean_value(value) -> str:
-        if pd.isna(value):
+        if value is None:
             return ""
 
+        try:
+            if pd.isna(value):
+                return ""
+        except (TypeError, ValueError):
+            pass
+
         return str(value).strip()
+
+    @staticmethod
+    def _parse_specs(value) -> dict:
+        """Parse the catalogue's JSON specifications safely."""
+
+        if isinstance(value, dict):
+            return value
+
+        if value is None:
+            return {}
+
+        try:
+            if pd.isna(value):
+                return {}
+        except (TypeError, ValueError):
+            pass
+
+        if not isinstance(value, str):
+            return {}
+
+        try:
+            parsed = json.loads(value)
+        except (json.JSONDecodeError, TypeError):
+            return {}
+
+        return parsed if isinstance(parsed, dict) else {}
+
+    @classmethod
+    def _flatten_specs(cls, value, prefix: str = "") -> str:
+        """Turn nested JSON specifications into searchable text."""
+
+        if isinstance(value, dict):
+            parts = []
+
+            for key, nested_value in value.items():
+                label = str(key).replace("_", " ").replace("-", " ")
+                nested_text = cls._flatten_specs(nested_value, label)
+
+                if nested_text:
+                    parts.append(nested_text)
+
+            return " ".join(parts)
+
+        if isinstance(value, list):
+            return " ".join(
+                cls._flatten_specs(item)
+                for item in value
+                if cls._flatten_specs(item)
+            )
+
+        text = cls._clean_value(value)
+
+        if not text:
+            return ""
+
+        return f"{prefix} {text}".strip() if prefix else text
+
+    @classmethod
+    def _spec_lookup(cls, specs: dict) -> dict:
+        """Flatten specification keys for structured-field extraction."""
+
+        flattened = {}
+
+        def walk(value):
+            if not isinstance(value, dict):
+                return
+
+            for key, nested_value in value.items():
+                normalized_key = re.sub(
+                    r"[^a-z0-9]",
+                    "",
+                    str(key).lower()
+                )
+
+                if isinstance(nested_value, dict):
+                    walk(nested_value)
+
+                elif isinstance(nested_value, list):
+                    flattened[normalized_key] = ", ".join(
+                        str(item) for item in nested_value
+                    )
+
+                else:
+                    flattened[normalized_key] = nested_value
+
+        walk(specs)
+
+        return flattened
 
     @classmethod
     def _build_product_text(cls, product: pd.Series) -> str:
@@ -54,7 +152,18 @@ class ProductRecommender:
 
         for field in TEXT_FIELDS:
             if field in product.index:
-                value = cls._clean_value(product[field])
+                raw_value = product[field]
+
+                if field == "specs":
+                    value = cls._flatten_specs(
+                        cls._parse_specs(raw_value)
+                    )
+
+                    if not value:
+                        value = cls._clean_value(raw_value)
+
+                else:
+                    value = cls._clean_value(raw_value)
 
                 if value:
                     parts.append(
@@ -62,6 +171,142 @@ class ProductRecommender:
                     )
 
         return " ".join(parts)
+
+    @classmethod
+    def _prepare_structured_columns(
+        cls,
+        products: pd.DataFrame
+    ) -> pd.DataFrame:
+        """Populate legacy hardware columns from the new JSON specs field."""
+
+        products = products.copy()
+
+        if "specs" not in products.columns:
+            return products
+
+        aliases = {
+            "processor": (
+                "processor", "cpu", "chipset", "processor_model",
+                "cpu_model", "soc", "system_on_chip",
+            ),
+            "ram": (
+                "ram", "memory", "system_memory", "installed_ram",
+                "memory_capacity",
+            ),
+            "storage": (
+                "storage", "internal_storage", "storage_capacity",
+                "ssd", "hard_drive", "rom",
+            ),
+            "graphics": (
+                "graphics", "gpu", "graphics_card", "gpu_model",
+                "graphics_processor",
+            ),
+            "display": (
+                "display", "screen", "screen_size", "display_type",
+                "resolution",
+            ),
+            "operating_system": (
+                "operating_system", "os", "software",
+            ),
+        }
+
+        parsed_specs = products["specs"].apply(cls._parse_specs)
+        lookups = parsed_specs.apply(cls._spec_lookup)
+
+        for target, possible_keys in aliases.items():
+            extracted = lookups.apply(
+                lambda lookup: next(
+                    (
+                        lookup[key]
+                        for alias in possible_keys
+                        for key in [
+                            re.sub(r"[^a-z0-9]", "", alias.lower())
+                        ]
+                        if key in lookup
+                        and cls._clean_value(lookup[key])
+                    ),
+                    "",
+                )
+            )
+
+            if target not in products.columns:
+                products[target] = extracted
+
+            else:
+                existing = products[target].apply(cls._clean_value)
+
+                products[target] = existing.where(
+                    existing != "",
+                    extracted
+                )
+
+        # Extract RAM and storage from specs.memory_storage.
+        combined_memory_storage = lookups.apply(
+            lambda lookup: cls._clean_value(
+                lookup.get("memorystorage", "")
+            )
+        )
+
+        extracted_ram = combined_memory_storage.apply(
+            lambda value: (
+                match.group(0).strip()
+                if (
+                    match := re.search(
+                        r"\b\d+(?:\.\d+)?\s*gb\s*ram\b",
+                        value,
+                        flags=re.IGNORECASE,
+                    )
+                )
+                else ""
+            )
+        )
+
+        extracted_storage = combined_memory_storage.apply(
+            lambda value: (
+                match.group(0).strip()
+                if (
+                    match := re.search(
+                        r"\b\d+(?:\.\d+)?\s*(?:tb|gb)\s*"
+                        r"(?:nvme\s*)?(?:ssd|hdd)\b",
+                        value,
+                        flags=re.IGNORECASE,
+                    )
+                )
+                else ""
+            )
+        )
+
+        for target, extracted in (
+            ("ram", extracted_ram),
+            ("storage", extracted_storage),
+        ):
+            if target not in products.columns:
+                products[target] = extracted
+
+            else:
+                existing = products[target].apply(cls._clean_value)
+
+                products[target] = existing.where(
+                    existing != "",
+                    extracted
+                )
+
+        # The new catalogue uses best_for instead of use_cases.
+        if "best_for" in products.columns:
+            best_for = products["best_for"].apply(cls._clean_value)
+
+            if "use_cases" not in products.columns:
+                products["use_cases"] = best_for
+
+            else:
+                existing = products["use_cases"].apply(cls._clean_value)
+
+                products["use_cases"] = existing.where(
+                    existing != "",
+                    best_for
+                )
+
+        return products
 
     def fit(self, products: pd.DataFrame):
         """Build the TF-IDF matrix from the product catalogue."""
@@ -73,6 +318,10 @@ class ProductRecommender:
             raise ValueError("Product catalogue must contain name.")
 
         self.products = products.reset_index(drop=True).copy()
+
+        self.products = self._prepare_structured_columns(
+            self.products
+        )
 
         product_texts = self.products.apply(
             self._build_product_text,
@@ -135,9 +384,7 @@ class ProductRecommender:
             ),
         }
 
-        # ----------------------------------------------------
         # PROCESSOR REQUIREMENTS
-        # ----------------------------------------------------
 
         ryzen_match = re.search(
             r"\bryzen\s*([3579])\b",
@@ -162,9 +409,7 @@ class ProductRecommender:
                     f"core i{level}"
                 )
 
-        # ----------------------------------------------------
         # RAM REQUIREMENTS
-        # ----------------------------------------------------
 
         ram_match = re.search(
             r"\b(\d{1,3})\s*gb"
@@ -202,9 +447,7 @@ class ProductRecommender:
                 else "exact"
             )
 
-        # ----------------------------------------------------
         # GPU REQUIREMENTS
-        # ----------------------------------------------------
 
         gpu_match = re.search(
             r"\b(?:nvidia\s+)?"
@@ -218,9 +461,7 @@ class ProductRecommender:
                 f"{gpu_match.group(2)}"
             )
 
-        # ----------------------------------------------------
         # STORAGE REQUIREMENTS
-        # ----------------------------------------------------
 
         storage_match = re.search(
             r"\b(\d+(?:\.\d+)?)\s*(tb|gb)"
@@ -242,6 +483,7 @@ class ProductRecommender:
                 amount = float(storage_match.group(1))
                 unit = storage_match.group(2)
                 storage_type = storage_match.group(3)
+
             else:
                 storage_type = storage_match.group(4)
                 amount = float(storage_match.group(5))
@@ -342,6 +584,7 @@ class ProductRecommender:
                 amount = float(match.group(1))
                 unit = match.group(2)
                 storage_type = match.group(3)
+
             else:
                 storage_type = match.group(4)
                 amount = float(match.group(5))
@@ -599,10 +842,13 @@ class ProductRecommender:
 
         if "nvme" in text:
             drive_score = 1.0
+
         elif "ssd" in text:
             drive_score = 0.90
+
         elif "hdd" in text:
             drive_score = 0.35
+
         else:
             drive_score = 0.55
 
@@ -613,17 +859,22 @@ class ProductRecommender:
 
         if not capacity_match:
             capacity_score = 0.65
+
         else:
             capacity = float(capacity_match.group(1))
+
             if capacity_match.group(2) == "tb":
                 capacity *= 1024
 
             if capacity >= 1024:
                 capacity_score = 1.0
+
             elif capacity >= 512:
                 capacity_score = 0.90
+
             elif capacity >= 256:
                 capacity_score = 0.70
+
             else:
                 capacity_score = 0.40
 
@@ -690,6 +941,7 @@ class ProductRecommender:
 
             if number.startswith(("10", "11", "12", "13", "14")):
                 generation = int(number[:2])
+
             else:
                 generation = int(number[0])
 
@@ -708,7 +960,10 @@ class ProductRecommender:
                 14: 0.95,
             }
 
-            generation_score = generation_scores.get(generation, 0.50)
+            generation_score = generation_scores.get(
+                generation,
+                0.50
+            )
 
             return tier * 0.45 + generation_score * 0.55
 
@@ -722,7 +977,10 @@ class ProductRecommender:
                 "9": 0.92,
             }[ryzen.group(1)]
 
-            model = re.search(r"\bryzen\s*[3579]\s+(\d{4,5})", text)
+            model = re.search(
+                r"\bryzen\s*[3579]\s+(\d{4,5})",
+                text
+            )
 
             if not model:
                 return 0.50
@@ -739,7 +997,10 @@ class ProductRecommender:
                 9: 0.95,
             }
 
-            generation_score = generation_scores.get(generation, 0.50)
+            generation_score = generation_scores.get(
+                generation,
+                0.50
+            )
 
             return tier * 0.45 + generation_score * 0.55
 
@@ -805,6 +1066,7 @@ class ProductRecommender:
 
             if model >= 700:
                 return 0.18
+
             elif model >= 600:
                 return 0.12
 
@@ -946,8 +1208,10 @@ class ProductRecommender:
                 use_cases,
             ):
                 programming_fit_score = 1.0
+
             elif "gaming" in use_cases:
                 programming_fit_score = 0.65
+
             else:
                 programming_fit_score = 0.80
 
@@ -973,6 +1237,7 @@ class ProductRecommender:
                 hardware_scores.append(
                     light_gaming_graphics_score
                 )
+
             else:
                 hardware_scores.append(graphics_score)
 
@@ -1032,10 +1297,13 @@ class ProductRecommender:
         for percentile in percentiles:
             if percentile >= 0.80:
                 strengths.append("Strong match")
+
             elif percentile >= 0.50:
                 strengths.append("Good match")
+
             elif percentile >= 0.20:
                 strengths.append("Moderate match")
+
             else:
                 strengths.append("Lower match")
 
@@ -1055,11 +1323,13 @@ class ProductRecommender:
 
         if requirements.get("processor_family"):
             reasons.append(
-                f"Matches your requested {requirements['processor_family']} processor."
+                f"Matches your requested "
+                f"{requirements['processor_family']} processor."
             )
 
         if requirements.get("ram") is not None:
             ram_mode = requirements.get("ram_mode", "exact")
+
             ram_label = (
                 "at least" if ram_mode == "minimum" else "exactly"
             )
@@ -1071,7 +1341,8 @@ class ProductRecommender:
 
         if requirements.get("gpu_model"):
             reasons.append(
-                f"Matches your requested {requirements['gpu_model'].upper()} graphics."
+                f"Matches your requested "
+                f"{requirements['gpu_model'].upper()} graphics."
             )
 
         if requirements.get("storage"):
@@ -1087,8 +1358,10 @@ class ProductRecommender:
 
             if storage_type:
                 reasons.append(
-                    f"Matches your {capacity_label} {storage_type.upper()} storage requirement."
+                    f"Matches your {capacity_label} "
+                    f"{storage_type.upper()} storage requirement."
                 )
+
             else:
                 reasons.append(
                     f"Matches your {capacity_label} storage requirement."
@@ -1098,11 +1371,13 @@ class ProductRecommender:
             processor = self._clean_value(
                 product.get("processor", "")
             )
+
             ram = self._clean_value(
                 product.get("ram", "")
             )
 
             processor_score = self._get_processor_score(processor)
+
             ram_score = self._get_ram_suitability_score(ram)
 
             storage_score = self._get_programming_storage_score(
@@ -1119,32 +1394,41 @@ class ProductRecommender:
 
             if programming_score >= 0.75:
                 reasons.append(
-                    "Strong processor, RAM, and storage combination for programming."
+                    "Strong processor, RAM, and storage "
+                    "combination for programming."
                 )
+
             elif programming_score >= 0.50:
                 reasons.append(
-                    "Offers a reasonable hardware combination for programming."
+                    "Offers a reasonable hardware combination "
+                    "for programming."
                 )
+
             else:
                 reasons.append(
-                    "Considered for programming based on available hardware specifications."
+                    "Considered for programming based on "
+                    "available hardware specifications."
                 )
 
         if preferences.get("multitasking"):
             ram = self._clean_value(product.get("ram", ""))
+
             ram_score = self._get_ram_suitability_score(ram)
 
             if ram_score >= 0.90:
                 reasons.append(
                     f"{ram} RAM provides good capacity for multitasking."
                 )
+
             elif ram_score >= 0.55:
                 reasons.append(
                     f"{ram} RAM supports everyday multitasking."
                 )
+
             else:
                 reasons.append(
-                    "RAM capacity may be more suitable for lighter multitasking."
+                    "RAM capacity may be more suitable for "
+                    "lighter multitasking."
                 )
 
         if preferences.get("gaming"):
@@ -1156,30 +1440,38 @@ class ProductRecommender:
                 graphics_score = (
                     self._get_light_gaming_graphics_score(graphics)
                 )
+
             else:
                 graphics_score = self._get_graphics_score(graphics)
 
             if graphics_score >= 0.70:
                 reasons.append(
-                    f"{graphics} offers strong graphics suitability for the requested gaming use."
+                    f"{graphics} offers strong graphics suitability "
+                    "for the requested gaming use."
                 )
+
             elif graphics_score >= 0.40:
                 reasons.append(
-                    f"{graphics} offers moderate graphics suitability for gaming."
+                    f"{graphics} offers moderate graphics suitability "
+                    "for gaming."
                 )
+
             elif graphics:
                 reasons.append(
                     f"Graphics configuration: {graphics}."
                 )
+
             else:
                 reasons.append(
-                    "Gaming suitability is limited by missing graphics information."
+                    "Gaming suitability is limited by missing "
+                    "graphics information."
                 )
 
         if similarity_score >= 0.30:
             reasons.append(
                 "Also has strong textual relevance to your search."
             )
+
         elif similarity_score > 0:
             reasons.append(
                 "Also matches some details in your search."
@@ -1187,7 +1479,8 @@ class ProductRecommender:
 
         if not reasons:
             reasons.append(
-                "Recommended based on overall product relevance to your search."
+                "Recommended based on overall product relevance "
+                "to your search."
             )
 
         return " ".join(reasons)
@@ -1231,6 +1524,7 @@ class ProductRecommender:
                 (relevance - min_score)
                 / (max_score - min_score)
             )
+
         else:
             relevance = pd.Series(
                 1.0,
@@ -1321,6 +1615,58 @@ class ProductRecommender:
 
         return search_query
 
+    @staticmethod
+    def _remove_structured_ram_requirement(
+        query: str,
+        requirements: dict,
+    ) -> str:
+        """
+        Remove an already-extracted RAM requirement from the TF-IDF query.
+
+        The original query remains available for hardware filtering,
+        preference detection, and recommendation explanations.
+        """
+
+        search_query = query.lower()
+
+        if requirements.get("ram") is None:
+            return search_query
+
+        patterns = [
+            r"\b(?:with\s+)?at\s+least\s+\d{1,3}\s*gb"
+            r"(?:\s*ddr[345])?\s*(?:ram|memory)\b",
+
+            r"\b(?:with\s+)?minimum(?:\s+of)?\s+\d{1,3}\s*gb"
+            r"(?:\s*ddr[345])?\s*(?:ram|memory)\b",
+
+            r"\b(?:with\s+)?exactly\s+\d{1,3}\s*gb"
+            r"(?:\s*ddr[345])?\s*(?:ram|memory)\b",
+
+            r"\b(?:with\s+)?\d{1,3}\s*gb"
+            r"(?:\s*ddr[345])?\s*(?:ram|memory)\s*"
+            r"(?:\+|or\s+more|or\s+above|or\s+higher|"
+            r"or\s+greater|and\s+above)\b",
+
+            r"\b(?:with\s+)?\d{1,3}\s*gb"
+            r"(?:\s*ddr[345])?\s*(?:ram|memory)\b",
+        ]
+
+        for pattern in patterns:
+            search_query = re.sub(
+                pattern,
+                " ",
+                search_query,
+                flags=re.IGNORECASE,
+            )
+
+        search_query = re.sub(
+            r"\s+",
+            " ",
+            search_query,
+        ).strip()
+
+        return search_query or query.lower()
+
     # ========================================================
     # MAIN RECOMMENDATION METHOD
     # ========================================================
@@ -1353,14 +1699,14 @@ class ProductRecommender:
         query = query.strip()
 
         requirements = self._extract_requirements(query)
+
         preferences = self._extract_use_case_preferences(query)
 
-        # ----------------------------------------------------
         # CANDIDATE INDICES
-        # ----------------------------------------------------
 
         if candidate_indices is None:
             indices = list(range(len(self.products)))
+
         else:
             indices = list(dict.fromkeys(
                 int(index)
@@ -1371,9 +1717,7 @@ class ProductRecommender:
         if not indices:
             return pd.DataFrame()
 
-        # ----------------------------------------------------
         # HARDWARE FILTERING
-        # ----------------------------------------------------
 
         indices = self._filter_hardware_requirements(
             indices,
@@ -1383,11 +1727,16 @@ class ProductRecommender:
         if not indices:
             return pd.DataFrame()
 
-        # ----------------------------------------------------
         # TF-IDF COSINE SIMILARITY
-        # ----------------------------------------------------
 
         search_query = self._normalize_search_query(query)
+
+        # Remove structured RAM requirements from text similarity.
+        # The original query has already been used for RAM filtering.
+        search_query = self._remove_structured_ram_requirement(
+            search_query,
+            requirements,
+        )
 
         query_vector = self.vectorizer.transform(
             [search_query]
@@ -1410,9 +1759,7 @@ class ProductRecommender:
         if ranked.empty:
             return pd.DataFrame()
 
-        # ----------------------------------------------------
         # STRUCTURED PREFERENCE SCORES
-        # ----------------------------------------------------
 
         has_preferences = any(preferences.values())
 
@@ -1454,15 +1801,14 @@ class ProductRecommender:
                 ranked["similarity_score"]
             )
 
-        # ----------------------------------------------------
         # REMOVE IRRELEVANT RESULTS
-        # ----------------------------------------------------
 
         if has_preferences:
             ranked = ranked[
                 (ranked["similarity_score"] > 0)
                 | (ranked["preference_score"] > 0)
             ]
+
         else:
             ranked = ranked[
                 ranked["similarity_score"] > 0
@@ -1471,9 +1817,7 @@ class ProductRecommender:
         if ranked.empty:
             return pd.DataFrame()
 
-        # ----------------------------------------------------
         # INITIAL RANKING
-        # ----------------------------------------------------
 
         ranked = ranked.sort_values(
             by=[
@@ -1483,9 +1827,7 @@ class ProductRecommender:
             ascending=False,
         )
 
-        # ----------------------------------------------------
         # RECOMMENDATION DIVERSITY (MMR)
-        # ----------------------------------------------------
 
         ranked = self._select_diverse_recommendations(
             ranked,
@@ -1493,9 +1835,7 @@ class ProductRecommender:
             diversity_weight=0.20,
         )
 
-        # ----------------------------------------------------
         # BUILD FINAL RESULTS
-        # ----------------------------------------------------
 
         result = self.products.iloc[
             ranked["catalogue_index"].tolist()
@@ -1521,9 +1861,7 @@ class ProductRecommender:
             ranked["recommendation_score"].to_numpy()
         )
 
-        # ----------------------------------------------------
         # RECOMMENDATION STRENGTH
-        # ----------------------------------------------------
 
         result["recommendation_strength"] = (
             self._get_recommendation_strength(
@@ -1531,9 +1869,7 @@ class ProductRecommender:
             )
         )
 
-        # ----------------------------------------------------
         # GENERATE RECOMMENDATION EXPLANATIONS
-        # ----------------------------------------------------
 
         result["recommendation_reason"] = [
             self._generate_recommendation_reason(

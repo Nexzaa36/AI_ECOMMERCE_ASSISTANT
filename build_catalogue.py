@@ -23,11 +23,6 @@ OUTPUT_DIR = BASE_DIR / "data" / "processed"
 OUTPUT_FILE = OUTPUT_DIR / "products_staging.csv"
 AUDIT_FILE = OUTPUT_DIR / "catalogue_source_audit.csv"
 
-
-# Unified catalogue schema.
-# Original fields are retained, with additional historical
-# price and source-provenance fields.
-
 OUTPUT_COLUMNS = [
     "product_id",
     "name",
@@ -67,8 +62,6 @@ OUTPUT_COLUMNS = [
 # ============================================================
 
 def clean_text(value):
-    """Convert missing values to empty strings and clean text."""
-
     if pd.isna(value):
         return ""
 
@@ -76,8 +69,6 @@ def clean_text(value):
 
 
 def clean_number(value):
-    """Convert a value to a numeric value, or None."""
-
     if pd.isna(value):
         return None
 
@@ -88,8 +79,6 @@ def clean_number(value):
 
 
 def normalize_name(value):
-    """Normalize product names for duplicate checking."""
-
     text = clean_text(value).lower()
     text = re.sub(r"[^a-z0-9]+", " ", text)
 
@@ -97,8 +86,6 @@ def normalize_name(value):
 
 
 def generate_laptop_id(name, source_row):
-    """Generate a stable laptop product ID."""
-
     identity = f"{normalize_name(name)}|{source_row}"
 
     digest = hashlib.md5(
@@ -109,8 +96,6 @@ def generate_laptop_id(name, source_row):
 
 
 def format_capacity(value, unit="GB"):
-    """Format numeric storage or RAM capacity."""
-
     number = clean_number(value)
 
     if number is None or number <= 0:
@@ -123,10 +108,7 @@ def format_capacity(value, unit="GB"):
 
 
 def format_laptop_ram(row):
-    """Combine laptop RAM capacity and DDR type."""
-
     capacity = format_capacity(row.get("ram_capacity"))
-
     ddr_type = clean_text(row.get("ram_ddr_type"))
 
     if capacity and ddr_type:
@@ -136,8 +118,6 @@ def format_laptop_ram(row):
 
 
 def format_laptop_storage(row):
-    """Combine laptop HDD and SSD capacity."""
-
     parts = []
 
     hdd = format_capacity(row.get("hdd"))
@@ -153,8 +133,6 @@ def format_laptop_storage(row):
 
 
 def format_laptop_display(row):
-    """Combine laptop screen size and resolution."""
-
     size = clean_text(row.get("screen_size"))
     resolution = clean_text(row.get("screen_res"))
 
@@ -168,8 +146,6 @@ def format_laptop_display(row):
 
 
 def format_laptop_graphics(row):
-    """Combine GPU name and VRAM."""
-
     gpu = clean_text(row.get("gpu_name"))
     vram = clean_number(row.get("gpu_vram"))
 
@@ -183,11 +159,7 @@ def format_laptop_graphics(row):
 
 
 def build_laptop_description(row):
-    """Build a readable laptop specification summary."""
-
-    details = []
-
-    fields = [
+    details = [
         ("Processor", clean_text(row.get("cpu_name"))),
         ("RAM", format_laptop_ram(row)),
         ("Storage", format_laptop_storage(row)),
@@ -196,16 +168,14 @@ def build_laptop_description(row):
         ("Display", format_laptop_display(row)),
     ]
 
-    for label, value in fields:
-        if value:
-            details.append(f"{label}: {value}")
-
-    return " | ".join(details)
+    return " | ".join(
+        f"{label}: {value}"
+        for label, value in details
+        if value
+    )
 
 
 def build_laptop_use_cases(row):
-    """Assign broad laptop use cases from available specifications."""
-
     use_cases = []
 
     gpu = clean_text(row.get("gpu_name")).lower()
@@ -220,9 +190,10 @@ def build_laptop_use_cases(row):
     if not use_cases:
         use_cases.append("General computing")
 
-    if clean_number(row.get("ram_capacity")):
-        if clean_number(row.get("ram_capacity")) >= 16:
-            use_cases.append("Multitasking")
+    ram = clean_number(row.get("ram_capacity"))
+
+    if ram is not None and ram >= 16:
+        use_cases.append("Multitasking")
 
     return ", ".join(dict.fromkeys(use_cases))
 
@@ -259,7 +230,7 @@ def load_electronics():
 
     records = []
 
-    for source_row, row in electronics.iterrows():
+    for _, row in electronics.iterrows():
 
         record = {
             "product_id": clean_text(row.get("product_id")),
@@ -273,18 +244,14 @@ def load_electronics():
             "storage": clean_text(row.get("storage")),
             "display": clean_text(row.get("display")),
             "graphics": clean_text(row.get("graphics")),
-            "operating_system": clean_text(
-                row.get("operating_system")
-            ),
+            "operating_system": clean_text(row.get("operating_system")),
             "description": clean_text(row.get("description")),
             "use_cases": clean_text(row.get("use_cases")),
-            "specs_source_url": clean_text(
-                row.get("specs_source_url")
-            ),
+            "specs_source_url": clean_text(row.get("specs_source_url")),
             "retailer": clean_text(row.get("retailer")),
             "seller": clean_text(row.get("seller")),
 
-            # Current prices remain unverified.
+            # Current prices have not been verified.
             "price_inr": None,
             "mrp_inr": None,
 
@@ -295,7 +262,7 @@ def load_electronics():
                 row.get("verification_status")
             ),
 
-            # Preserve historical dataset prices.
+            # Historical prices are preserved separately.
             "historical_price_inr": clean_number(
                 row.get("historical_price_inr")
             ),
@@ -303,12 +270,8 @@ def load_electronics():
                 row.get("historical_mrp_inr")
             ),
 
-            "source_price_raw": clean_text(
-                row.get("source_price_raw")
-            ),
-            "source_mrp_raw": clean_text(
-                row.get("source_mrp_raw")
-            ),
+            "source_price_raw": clean_text(row.get("source_price_raw")),
+            "source_mrp_raw": clean_text(row.get("source_mrp_raw")),
             "image_url": clean_text(row.get("image_url")),
             "source_dataset": "electronics_catalogue_final.csv",
             "source_row": clean_number(row.get("source_row")),
@@ -357,7 +320,6 @@ def load_laptops():
 
     original_count = len(laptops)
 
-    # Remove only fully identical source rows.
     laptops = laptops.drop_duplicates().copy()
 
     duplicates_removed = original_count - len(laptops)
@@ -393,14 +355,14 @@ def load_laptops():
             "retailer": "Laptop dataset",
             "seller": "",
 
-            # Currency is not confirmed for this source.
-            # Do not incorrectly classify these values as INR.
+            # Source currency is not confirmed.
             "price_inr": None,
             "mrp_inr": None,
 
             "product_url": "",
             "availability": "unknown",
             "price_checked_at": None,
+
             "verification_status": (
                 "historical_source_price_currency_unconfirmed"
             ),
@@ -408,7 +370,8 @@ def load_laptops():
             "historical_price_inr": None,
             "historical_mrp_inr": None,
 
-            # Preserve the original numeric source price.
+            # Preserve the original source price without
+            # incorrectly assigning INR currency.
             "source_price_raw": clean_text(row.get("price")),
             "source_mrp_raw": "",
 
@@ -429,6 +392,171 @@ def load_laptops():
 
 
 # ============================================================
+# VALIDATE ELECTRONICS CLASSIFICATION
+# ============================================================
+
+def validate_electronics_classification(electronics):
+
+    print("\nChecking electronics classification...")
+
+    exclusion_patterns = {
+        "Nokia feature phone": (
+            r"\bnokia\s*(?:105|110|150|215|225|2660|2720|3310)\b"
+        ),
+        "Phone case or cover": (
+            r"\b(?:nothing phone|iphone|samsung galaxy|redmi|oneplus|"
+            r"google pixel|pixel)\b.*\b(?:case|cover)\b"
+        ),
+        "Headphone stand": (
+            r"\bheadphone\s+(?:tabletop\s+)?stand\b"
+            r"|\bheadphone\s+holder\b"
+            r"|\bearphone\s+stand\b"
+            r"|\bearbud\s+stand\b"
+            r"|\bheadphone\s+mount\b"
+        ),
+    }
+
+    problems = []
+
+    for label, pattern in exclusion_patterns.items():
+
+        matches = electronics[
+            electronics["name"].astype(str).str.contains(
+                pattern,
+                case=False,
+                regex=True,
+                na=False,
+            )
+        ]
+
+        if not matches.empty:
+
+            problems.append((label, matches))
+
+    if problems:
+
+        print("\nClassification validation failed:")
+
+        for label, matches in problems:
+
+            print(f"\n{label}: {len(matches)} records")
+
+            print(
+                matches[["name", "category"]]
+                .head(10)
+                .to_string(index=False)
+            )
+
+        raise ValueError(
+            "Incorrectly classified products detected. "
+            "Re-run clean_electronics.py before building the catalogue."
+        )
+
+    print("Electronics classification checks passed.")
+
+
+# ============================================================
+# VALIDATE FINAL CATALOGUE
+# ============================================================
+
+def validate_catalogue(catalogue):
+
+    errors = []
+
+    if catalogue.empty:
+        errors.append("Catalogue is empty.")
+
+    if catalogue["product_id"].isna().any():
+        errors.append("Missing product IDs found.")
+
+    if catalogue["product_id"].astype(str).str.strip().eq("").any():
+        errors.append("Blank product IDs found.")
+
+    if catalogue["product_id"].duplicated().any():
+        errors.append("Duplicate product IDs found.")
+
+    if catalogue["name"].isna().any():
+        errors.append("Missing product names found.")
+
+    if catalogue["name"].astype(str).str.strip().eq("").any():
+        errors.append("Blank product names found.")
+
+    allowed_categories = {
+        "Laptop",
+        "Smartphone",
+        "Audio",
+    }
+
+    invalid_categories = (
+        set(catalogue["category"].dropna())
+        - allowed_categories
+    )
+
+    if invalid_categories:
+        errors.append(
+            f"Unexpected categories: {sorted(invalid_categories)}"
+        )
+
+    if errors:
+        raise ValueError(
+            "Catalogue validation failed:\n- "
+            + "\n- ".join(errors)
+        )
+
+    print("Final catalogue validation passed.")
+
+
+# ============================================================
+# BUILD SOURCE AUDIT
+# ============================================================
+
+def build_source_audit(catalogue):
+
+    source_audit = (
+        catalogue.groupby(
+            ["source_dataset", "category"],
+            dropna=False,
+        )
+        .agg(
+            total_products=("product_id", "count"),
+
+            missing_brand=(
+                "brand",
+                lambda values: values.eq("").sum(),
+            ),
+
+            missing_product_url=(
+                "product_url",
+                lambda values: values.eq("").sum(),
+            ),
+
+            missing_current_price_inr=(
+                "price_inr",
+                lambda values: values.isna().sum(),
+            ),
+
+            available_historical_price=(
+                "historical_price_inr",
+                lambda values: values.notna().sum(),
+            ),
+
+            missing_historical_price=(
+                "historical_price_inr",
+                lambda values: values.isna().sum(),
+            ),
+
+            unconfirmed_source_price=(
+                "source_price_raw",
+                lambda values: values.ne("").sum(),
+            ),
+        )
+        .reset_index()
+    )
+
+    return source_audit
+
+
+# ============================================================
 # BUILD FINAL STAGING CATALOGUE
 # ============================================================
 
@@ -439,74 +567,58 @@ def build_catalogue():
     electronics = load_electronics()
     laptops = load_laptops()
 
+    validate_electronics_classification(electronics)
+
     print("\nCombining datasets...")
 
     catalogue = pd.concat(
         [electronics, laptops],
-        ignore_index=True
+        ignore_index=True,
     )
 
     catalogue = catalogue.reindex(columns=OUTPUT_COLUMNS)
 
-    # Remove records without product names.
-    catalogue["name"] = catalogue["name"].fillna("").astype(str)
+    catalogue["name"] = (
+        catalogue["name"]
+        .fillna("")
+        .astype(str)
+    )
+
+    catalogue["product_id"] = (
+        catalogue["product_id"]
+        .fillna("")
+        .astype(str)
+    )
 
     catalogue = catalogue[
-        catalogue["name"].str.strip() != ""
+        catalogue["name"].str.strip().ne("")
     ].copy()
 
-    # Check product ID integrity.
-    duplicate_ids = catalogue[
-        catalogue["product_id"].duplicated(keep=False)
-    ]
-
-    if not duplicate_ids.empty:
-        raise ValueError(
-            "Duplicate product IDs found. "
-            "Catalogue was not saved."
-        )
+    validate_catalogue(catalogue)
 
     # Save staging catalogue.
     catalogue.to_csv(
         OUTPUT_FILE,
         index=False,
-        encoding="utf-8-sig"
+        encoding="utf-8-sig",
     )
 
-    # Build source audit.
-    source_audit = (
-        catalogue.groupby(
-            ["source_dataset", "category"],
-            dropna=False
-        )
-        .agg(
-            total_products=("product_id", "count"),
-            missing_brand=("brand", lambda x: (x == "").sum()),
-            missing_product_url=(
-                "product_url",
-                lambda x: (x == "").sum()
-            ),
-            missing_price_inr=(
-                "price_inr",
-                lambda x: x.isna().sum()
-            ),
-        )
-        .reset_index()
-    )
+    # Build and save source audit.
+    source_audit = build_source_audit(catalogue)
 
     source_audit.to_csv(
         AUDIT_FILE,
         index=False,
-        encoding="utf-8-sig"
+        encoding="utf-8-sig",
     )
 
     # ========================================================
     # RESULTS
     # ========================================================
 
-    print("\n" + "=" * 50)
-    print("       SHOPMATE AI - FINAL CATALOGUE")
-    print("=" * 50)
+    print("\n" + "=" * 55)
+    print("          SHOPMATE AI - FINAL CATALOGUE")
+    print("=" * 55)
 
     print(f"\nTotal products: {len(catalogue)}")
 
@@ -516,19 +628,43 @@ def build_catalogue():
     print("\nSource distribution:")
     print(catalogue["source_dataset"].value_counts().to_string())
 
+    print("\nPrice information:")
+
+    print(
+        "Verified current INR prices:",
+        catalogue["price_inr"].notna().sum(),
+    )
+
+    print(
+        "Historical INR prices:",
+        catalogue["historical_price_inr"].notna().sum(),
+    )
+
+    print(
+        "Laptop prices with unconfirmed currency:",
+        (
+            catalogue["verification_status"]
+            == "historical_source_price_currency_unconfirmed"
+        ).sum(),
+    )
+
+    print("\nMissing information:")
+
+    print(
+        "Missing brands:",
+        catalogue["brand"].eq("").sum(),
+    )
+
+    print(
+        "Missing product URLs:",
+        catalogue["product_url"].eq("").sum(),
+    )
+
     print("\nDuplicate product IDs:")
     print(catalogue["product_id"].duplicated().sum())
 
-    print("\nMissing product names:")
-    print((catalogue["name"].str.strip() == "").sum())
-
-    print("\nProducts with unconfirmed INR prices:")
-    print(
-        (
-            catalogue["price_inr"].isna()
-            & catalogue["source_price_raw"].ne("")
-        ).sum()
-    )
+    print("\nSource audit:")
+    print(source_audit.to_string(index=False))
 
     print("\nGenerated files:")
     print(OUTPUT_FILE)
@@ -536,9 +672,9 @@ def build_catalogue():
 
     print("\nExisting products.csv was not modified.")
 
-    print("\n" + "=" * 50)
-    print("             BUILD COMPLETE")
-    print("=" * 50)
+    print("\n" + "=" * 55)
+    print("                 BUILD COMPLETE")
+    print("=" * 55)
 
 
 # ============================================================

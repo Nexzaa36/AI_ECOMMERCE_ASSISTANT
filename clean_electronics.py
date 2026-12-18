@@ -1,4 +1,3 @@
-
 import re
 import html
 import unicodedata
@@ -150,7 +149,6 @@ def extract_brand(title):
     aliases = []
 
     for brand, brand_aliases in BRANDS.items():
-
         for alias in brand_aliases:
             aliases.append((brand, alias))
 
@@ -173,24 +171,26 @@ def extract_brand(title):
     return ""
 
 
+# ============================================================
+# SMARTPHONE SPECIFICATION EXTRACTION
+# ============================================================
 
 def extract_smartphone_ram(title):
     """
     Extract physical RAM from a smartphone product title.
     Ignore virtual RAM marketing claims.
     """
+
     text = normalize_text(title)
 
-    # First identify RAM from a configuration such as:
-    # 6GB, 128GB Storage
-    # 8GB RAM, 128GB Storage
     configuration_patterns = [
-        r'\b(\d{1,2})\s*gb\s*ram\s*[,/]\s*\d{2,4}\s*gb\s*(?:internal\s*)?storage\b',
-        r'\b(\d{1,2})\s*gb\s*[,/]\s*\d{2,4}\s*gb\s*(?:internal\s*)?storage\b',
-        r'\b(\d{1,2})\s*gb\s*ram\s*\+\s*\d{2,4}\s*gb\s*(?:storage|rom)\b',
+        r"\b(\d{1,2})\s*gb\s*ram\s*[,/]\s*\d{2,4}\s*gb\s*(?:internal\s*)?storage\b",
+        r"\b(\d{1,2})\s*gb\s*[,/]\s*\d{2,4}\s*gb\s*(?:internal\s*)?storage\b",
+        r"\b(\d{1,2})\s*gb\s*ram\s*\+\s*\d{2,4}\s*gb\s*(?:storage|rom)\b",
     ]
 
     for pattern in configuration_patterns:
+
         match = re.search(pattern, text)
 
         if match:
@@ -199,16 +199,15 @@ def extract_smartphone_ram(title):
             if 1 <= value <= 32:
                 return f"{value} GB"
 
-    # Remove virtual RAM claims before searching for explicit RAM.
     physical_text = re.split(
-        r'\b(?:upto|up to)\s*\d{1,2}\s*gb\s*ram\b',
+        r"\b(?:upto|up to)\s*\d{1,2}\s*gb\s*ram\b",
         text,
-        maxsplit=1
+        maxsplit=1,
     )[0]
 
     match = re.search(
-        r'\b(\d{1,2})\s*gb\s*ram\b',
-        physical_text
+        r"\b(\d{1,2})\s*gb\s*ram\b",
+        physical_text,
     )
 
     if match:
@@ -220,36 +219,26 @@ def extract_smartphone_ram(title):
     return ""
 
 
-
 def extract_smartphone_storage(title):
     """
     Extract internal storage from a smartphone product title.
     Avoid extracting battery capacity, RAM, or external memory.
     """
+
     text = normalize_text(title)
 
     patterns = [
-        # 8GB RAM, 128GB Storage
-        r'\b\d{1,2}\s*gb\s*ram\s*[,/]\s*(\d{2,4})\s*gb\s*(?:internal\s*)?storage\b',
-
-        # 8GB RAM, 128 Storage
-        r'\b\d{1,2}\s*gb\s*ram\s*[,/]\s*(\d{2,4})\s*storage\b',
-
-        # 8GB RAM, 128GB
-        r'\b\d{1,2}\s*gb\s*ram\s*[,/]\s*(\d{2,4})\s*gb\b',
-
-        # 4GB RAM+128GB Storage
-        r'\b\d{1,2}\s*gb\s*ram\s*\+\s*(\d{2,4})\s*gb\s*(?:storage|rom)\b',
-
-        # 128GB Storage or 128 GB Internal Storage
-        r'\b(\d{2,4})\s*gb\s*(?:internal\s*)?(?:storage|rom)\b',
-        # (128 GB) (8 GB RAM)
-        r'\b(\d{2,4})\s*gb\s*\)\s*\(\s*\d{1,2}\s*gb\s*ram\b',
-        # 128 GB (8 GB RAM)
-        r'\b(\d{2,4})\s*gb\s*\(\s*\d{1,2}\s*gb\s*ram\s*\)',
+        r"\b\d{1,2}\s*gb\s*ram\s*[,/]\s*(\d{2,4})\s*gb\s*(?:internal\s*)?storage\b",
+        r"\b\d{1,2}\s*gb\s*ram\s*[,/]\s*(\d{2,4})\s*storage\b",
+        r"\b\d{1,2}\s*gb\s*ram\s*[,/]\s*(\d{2,4})\s*gb\b",
+        r"\b\d{1,2}\s*gb\s*ram\s*\+\s*(\d{2,4})\s*gb\s*(?:storage|rom)\b",
+        r"\b(\d{2,4})\s*gb\s*(?:internal\s*)?(?:storage|rom)\b",
+        r"\b(\d{2,4})\s*gb\s*\)\s*\(\s*\d{1,2}\s*gb\s*ram\b",
+        r"\b(\d{2,4})\s*gb\s*\(\s*\d{1,2}\s*gb\s*ram\s*\)",
     ]
 
     for pattern in patterns:
+
         match = re.search(pattern, text)
 
         if match:
@@ -301,6 +290,14 @@ SMARTPHONE_PATTERNS = [
     r"\binfinix (?:hot|note|zero|smart)\b",
     r"\btecno (?:spark|pova|camon|phantom)\b",
     r"\blava (?:blaze|agni|yuva)\b",
+]
+
+
+# Known Nokia keypad/feature phone models.
+# These must not enter the smartphone catalogue.
+
+FEATURE_PHONE_PATTERNS = [
+    r"\bnokia\s*(?:105|110|150|215|225|2660|2720|3310)\b",
 ]
 
 
@@ -390,109 +387,42 @@ ACCESSORY_PRODUCT_PATTERNS = [
 
 
 # ============================================================
-# SMARTPHONE CLASSIFICATION HELPERS
+# SMARTPHONE ACCESSORY PATTERNS
 # ============================================================
 
+PHONE_CASE_PATTERNS = [
 
-def is_genuine_smartphone(text):
+    r"\b(?:mobile|phone|back|flip|protective|bumper|silicone)\s+(?:cover|case)\b",
 
-    text = normalize_text(text)
+    r"\b(?:tempered glass|screen protector|display protector|lens protector|screen guard)\b",
 
-    compatibility_patterns = [
-        r"\bcompatible with\b",
-        r"\bcompatible for\b",
-        r"\breplacement for\b",
-        r"\bcase for\b",
-        r"\bcover for\b",
-    ]
+    r"\b(?:mobile|phone)\s+(?:skin|holder|stand)\b",
 
-    if matches_any(text, compatibility_patterns):
-        return False
+    r"\bphone holder\b",
+    r"\bphone stand\b",
+    r"\bback cover\b",
 
-    # Find the first recognised phone model and accessory term.
-    model_positions = [
-        match.start()
-        for pattern in SMARTPHONE_PATTERNS
-        if (match := re.search(pattern, text))
-    ]
-
-    if not model_positions:
-        return False
-
-    accessory_positions = [
-        match.start()
-        for pattern in ACCESSORY_PRODUCT_PATTERNS
-        if (match := re.search(pattern, text))
-    ]
-
-    first_model_position = min(model_positions)
-
-    # If the accessory appears before the phone model, the listing
-    # is describing an accessory compatible with that phone.
-    if accessory_positions:
-        if min(accessory_positions) < first_model_position:
-            return False
-
-    phone_product_patterns = [
-        r"\bsmartphone\b",
-        r"\bsmart phone\b",
-        r"\bmobile phone\b",
-        r"\bfeature phone\b",
-        r"\b\d+\s*gb\s*ram\b",
-        r"\b\d+\s*gb\s*(?:rom|storage)\b",
-        r"\b\d+\s*mah\b",
-        r"\b\d+\s*mp\b",
-        r"\b(?:amoled|oled|lcd)\s+display\b",
-    ]
-
-    has_phone_product_evidence = matches_any(
-        text,
-        phone_product_patterns,
-    )
-
-    bundle_patterns = [
-        r"\bcharger included\b",
-        r"\bincluded charger\b",
-        r"\bwith charger\b",
-        r"\bcharger in box\b",
-        r"\bwith charger in box\b",
-        r"\bwith travel adapter\b",
-        r"\btravel adapter to be purchased separately\b",
-        r"\bcomes with charger\b",
-    ]
-
-    has_bundle_language = matches_any(
-        text,
-        bundle_patterns,
-    )
-
-    has_accessory = matches_any(
-        text,
-        ACCESSORY_PRODUCT_PATTERNS,
-    )
-
-    if has_accessory:
-        return has_phone_product_evidence or has_bundle_language
-
-    return True
+    # Cases mentioning the model before the word case/cover.
+    r"\b(?:hard|soft|plastic|silicone)\s+(?:plastic\s+)?case\b",
+    r"\bcover\b",
+    r"\bcase\b",
+]
 
 
-def is_explicit_phone_product(text):
+DEFINITIVE_PHONE_ACCESSORY_PATTERNS = [
 
-    text = normalize_text(text)
+    # Phone stands, holders and mounts
+    r"\bmobile phone\b.*\b(?:stand|mount|holder|dock)\b",
+    r"\bphone\b.*\b(?:foldable|tabletop)\b.*\b(?:stand|holder|dock)\b",
 
-    # Do not accept phone wording when it describes an accessory.
-    if is_accessory_only_listing(text):
-        return False
+    # Repair glue
+    r"\bglue\s+for\s+(?:mobile|phone)\b",
+    r"\b(?:mobile|phone)\s+(?:repair\s+)?glue\b",
 
-    phone_patterns = [
-        r"^(?:[a-z0-9]+\s+){0,3}smartphone\b",
-        r"^(?:[a-z0-9]+\s+){0,3}smart phone\b",
-        r"^(?:[a-z0-9]+\s+){0,3}mobile phone\b",
-        r"^(?:[a-z0-9]+\s+){0,3}feature phone\b",
-    ]
-
-    return matches_any(text, phone_patterns)
+    # Dustproof stickers and speaker mesh
+    r"\b(?:dustproof|anti[- ]dust)\b.*\b(?:sticker|mesh|protector)\b",
+    r"\bspeaker\s+mesh\b",
+]
 
 
 # ============================================================
@@ -509,47 +439,27 @@ AUDIO_PATTERNS = [
 ]
 
 
-# ============================================================
-# PHONE CASE AND PROTECTION PATTERNS
-# ============================================================
+AUDIO_ACCESSORY_PATTERNS = [
 
-PHONE_CASE_PATTERNS = [
-    r"\b(?:mobile|phone|back|flip|protective|bumper|silicone)\s+(?:cover|case)\b",
-    r"\b(?:tempered glass|screen protector|display protector|lens protector|screen guard)\b",
-    r"\b(?:mobile|phone)\s+(?:skin|holder|stand)\b",
-    r"\bphone holder\b",
-    r"\bphone stand\b",
-    r"\bback cover\b",
-
-    # Cases whose titles mention the phone model after the word "case".
-    r"\b(?:hard|soft|plastic|silicone)\s+(?:plastic\s+)?case\b",
+    r"\bheadphone\s+(?:tabletop\s+)?stand\b",
+    r"\bheadphone\s+holder\b",
+    r"\bearphone\s+stand\b",
+    r"\bearbud\s+stand\b",
+    r"\bheadphone\s+mount\b",
+    r"\bheadphone\s+dock\b",
 ]
 
-# Accessories that must never be classified as smartphones,
-# even when their titles mention a genuine phone model.
 
-DEFINITIVE_PHONE_ACCESSORY_PATTERNS = [
-
-    # Phone stands, holders and mounts
-    r"\bmobile phone\b.*\b(?:stand|mount|holder|dock)\b",
-    r"\bphone\b.*\b(?:foldable|tabletop)\b.*\b(?:stand|holder|dock)\b",
-
-    # Repair glue
-    r"\bglue\s+for\s+(?:mobile|phone)\b",
-    r"\b(?:mobile|phone)\s+(?:repair\s+)?glue\b",
-
-    # Dustproof stickers and speaker mesh
-    r"\b(?:dustproof|anti[- ]dust)\b.*\b(?:sticker|mesh|protector)\b",
-    r"\bspeaker\s+mesh\b",
-]
 # ============================================================
 # UNSUPPORTED PRODUCTS
 # ============================================================
 
 UNSUPPORTED_PATTERNS = [
+
     r"\bsmart ?watch(?:es)?\b",
     r"\bfitness band\b",
     r"\bsmart band\b",
+
     r"\bpower ?bank\b",
     r"\bmemory card\b",
     r"\bmicro ?sd\b",
@@ -557,54 +467,66 @@ UNSUPPORTED_PATTERNS = [
     r"\bpen ?drive\b",
     r"\busb flash drive\b",
     r"\bflash drive\b",
+
     r"\bexternal hard ?drive\b",
     r"\bportable ssd\b",
     r"\bsolid state drive\b",
+
     r"\bcomputer mouse\b",
     r"\bwireless mouse\b",
     r"\bgaming mouse\b",
     r"\bmouse pad\b",
     r"\bkeyboard\b",
+
     r"\bwebcam\b",
     r"\bweb camera\b",
     r"\bprinter\b",
     r"\bscanner\b",
     r"\bmonitor\b",
+
     r"\btelevision\b",
     r"\bled tv\b",
     r"\bsmart tv\b",
     r"\bandroid tv\b",
     r"\boled tv\b",
     r"\bqled tv\b",
+
     r"\bdigital camera\b",
     r"\baction camera\b",
     r"\bcamera lens\b",
     r"\bprojector\b",
+
     r"\brouter\b",
     r"\bmodem\b",
     r"\bwi-fi extender\b",
     r"\bextension board\b",
     r"\bsurge protector\b",
+
     r"\bdrawing tablet\b",
     r"\bgraphic tablet\b",
     r"\bcalculator\b",
     r"\bwalkie talkie\b",
+
     r"\bcar stereo\b",
     r"\bcar mount\b",
     r"\btripod\b",
     r"\bgimbal\b",
     r"\bring light\b",
     r"\bmicrophone\b",
+
     r"\bbattery pack\b",
     r"\balkaline batteries\b",
     r"\brechargeable batteries\b",
+
     r"\btoner cartridge\b",
     r"\bink cartridge\b",
     r"\bthermal paper\b",
     r"\blaminator\b",
+
     r"\bvr headset\b",
     r"\bvirtual reality headset\b",
     r"\bvr box\b",
+
     r"\bportable fan\b",
     r"\bneck fan\b",
     r"\btable fan\b",
@@ -674,9 +596,122 @@ def is_accessory_only_listing(text):
 
 
 # ============================================================
-# CLASSIFICATION
+# SMARTPHONE CLASSIFICATION
 # ============================================================
 
+def is_genuine_smartphone(text):
+
+    text = normalize_text(text)
+
+    compatibility_patterns = [
+        r"\bcompatible with\b",
+        r"\bcompatible for\b",
+        r"\breplacement for\b",
+        r"\bcase for\b",
+        r"\bcover for\b",
+    ]
+
+    if matches_any(text, compatibility_patterns):
+        return False
+
+    # Known keypad/feature phones are not smartphones.
+    if matches_any(text, FEATURE_PHONE_PATTERNS):
+        return False
+
+    # Reject phone cases even when the phone model appears first.
+    if matches_any(text, PHONE_CASE_PATTERNS):
+        return False
+
+    # Reject definitive phone accessories.
+    if matches_any(text, DEFINITIVE_PHONE_ACCESSORY_PATTERNS):
+        return False
+
+    model_positions = [
+        match.start()
+        for pattern in SMARTPHONE_PATTERNS
+        if (match := re.search(pattern, text))
+    ]
+
+    if not model_positions:
+        return False
+
+    accessory_positions = [
+        match.start()
+        for pattern in ACCESSORY_PRODUCT_PATTERNS
+        if (match := re.search(pattern, text))
+    ]
+
+    first_model_position = min(model_positions)
+
+    if accessory_positions:
+        if min(accessory_positions) < first_model_position:
+            return False
+
+    phone_product_patterns = [
+        r"\bsmartphone\b",
+        r"\bsmart phone\b",
+        r"\bmobile phone\b",
+        r"\b\d+\s*gb\s*ram\b",
+        r"\b\d+\s*gb\s*(?:rom|storage)\b",
+        r"\b\d+\s*mah\b",
+        r"\b\d+\s*mp\b",
+        r"\b(?:amoled|oled|lcd)\s+display\b",
+    ]
+
+    has_phone_product_evidence = matches_any(
+        text,
+        phone_product_patterns,
+    )
+
+    bundle_patterns = [
+        r"\bcharger included\b",
+        r"\bincluded charger\b",
+        r"\bwith charger\b",
+        r"\bcharger in box\b",
+        r"\bwith charger in box\b",
+        r"\bwith travel adapter\b",
+        r"\btravel adapter to be purchased separately\b",
+        r"\bcomes with charger\b",
+    ]
+
+    has_bundle_language = matches_any(
+        text,
+        bundle_patterns,
+    )
+
+    has_accessory = matches_any(
+        text,
+        ACCESSORY_PRODUCT_PATTERNS,
+    )
+
+    if has_accessory:
+        return has_phone_product_evidence or has_bundle_language
+
+    return True
+
+
+def is_explicit_phone_product(text):
+
+    text = normalize_text(text)
+
+    if is_accessory_only_listing(text):
+        return False
+
+    if matches_any(text, FEATURE_PHONE_PATTERNS):
+        return False
+
+    phone_patterns = [
+        r"^(?:[a-z0-9]+\s+){0,3}smartphone\b",
+        r"^(?:[a-z0-9]+\s+){0,3}smart phone\b",
+        r"^(?:[a-z0-9]+\s+){0,3}mobile phone\b",
+    ]
+
+    return matches_any(text, phone_patterns)
+
+
+# ============================================================
+# CLASSIFICATION
+# ============================================================
 
 def classify_product(title):
 
@@ -696,31 +731,39 @@ def classify_product(title):
     if matches_any(text, OTHER_UNSUPPORTED_PATTERNS):
         return "Exclude", "Unrelated electronics", "unrelated_product"
 
-    # 3. Definitive phone accessories.
+    # 3. Known Nokia feature phones.
+    if matches_any(text, FEATURE_PHONE_PATTERNS):
+        return "Exclude", "Unsupported product", "feature_phone"
+
+    # 4. Definitive phone accessories.
     if matches_any(text, DEFINITIVE_PHONE_ACCESSORY_PATTERNS):
         return "Exclude", "Accessory", "phone_accessory"
 
-    # 4. Phone cases and screen protection.
+    # 5. Phone cases and screen protection.
     if matches_any(text, PHONE_CASE_PATTERNS):
         return "Exclude", "Accessory", "phone_accessory"
 
-    # 5. Genuine smartphones, including bundles with accessories.
+    # 6. Genuine smartphones, including bundles with accessories.
     if is_genuine_smartphone(text):
         return "Keep", "Smartphone", "smartphone_model"
 
-    # 6. Standalone accessories.
+    # 7. Standalone accessories.
     if is_accessory_only_listing(text):
         return "Exclude", "Accessory", "standalone_accessory"
 
-    # 7. Generic explicit phone products.
+    # 8. Generic explicit phone products.
     if is_explicit_phone_product(text):
         return "Keep", "Smartphone", "explicit_smartphone"
 
-    # 8. Genuine audio products.
+    # 9. Audio accessories must be excluded before audio matching.
+    if matches_any(text, AUDIO_ACCESSORY_PATTERNS):
+        return "Exclude", "Accessory", "audio_accessory"
+
+    # 10. Genuine audio products.
     if matches_any(text, AUDIO_PATTERNS):
         return "Keep", "Audio", "audio_product"
 
-    # 9. Compatibility-only listings.
+    # 11. Compatibility-only listings.
     if matches_any(
         text,
         [
@@ -734,6 +777,7 @@ def classify_product(title):
         return "Exclude", "Accessory", "compatibility_accessory"
 
     return "Review", "Uncertain product type", "manual_review"
+
 
 # ============================================================
 # BUILT-IN TESTS
@@ -772,10 +816,6 @@ CLASSIFICATION_TESTS = [
     ),
     (
         "Motorola Moto G54 5G smartphone",
-        "Keep", "Smartphone"
-    ),
-    (
-        "Nokia 105 feature phone",
         "Keep", "Smartphone"
     ),
 
@@ -839,7 +879,7 @@ CLASSIFICATION_TESTS = [
         "Exclude", "Accessory"
     ),
 
-    # Additional false-positive tests from the audit
+    # Additional accessory false positives
     (
         "USB Charger Oraimo Elite Dual Port",
         "Exclude", "Accessory"
@@ -991,13 +1031,41 @@ CLASSIFICATION_TESTS = [
         "Exclude", "Unsupported product"
     ),
 
-    # Manual review
+    # Feature phones
     (
-        "Unknown electronic gadget XYZ",
-        "Review", "Uncertain product type"
+        "Nokia 105 feature phone",
+        "Exclude", "Unsupported product"
+    ),
+    (
+        "Nokia 105 Dual SIM, Keypad Mobile Phone with Wireless FM Radio",
+        "Exclude", "Unsupported product"
+    ),
+    (
+        "Nokia 150 (2020) (Black)",
+        "Exclude", "Unsupported product"
+    ),
+    (
+        "(Renewed) Nokia 105 Single SIM, Keypad Mobile Phone",
+        "Exclude", "Unsupported product"
     ),
 
-        # Additional smartphone accessory false-positive tests
+    # Phone cases mentioning phone models
+    (
+        "Amozo Polycarbonate Designed for Nothing Phone 1 Cover, Ultra Hybrid Crystal Clear Camera Protection",
+        "Exclude", "Accessory"
+    ),
+    (
+        "CEDO Hard Plastic Case OnePlus Nord CE 2 Lite with Rotating Ring Holder",
+        "Exclude", "Accessory"
+    ),
+
+    # Headphone stands are accessories, not audio products
+    (
+        "UHUD CRAFTS Headphone Tabletop Stand, Wooden Headphone Holder for Gamers",
+        "Exclude", "Accessory"
+    ),
+
+    # Other smartphone accessory false-positive tests
     (
         "ELV Aluminum Adjustable Mobile Phone Foldable Tabletop Stand Dock Mount",
         "Exclude", "Accessory"
@@ -1018,10 +1086,6 @@ CLASSIFICATION_TESTS = [
         "MahadealzDesign Mobile Phone Dustproof Net Stickers Speaker Mesh Anti Dust Proof Self Adhesive Protector",
         "Exclude", "Accessory"
     ),
-    (
-        "CEDO Hard Plastic Case OnePlus Nord CE 2 Lite with Rotating Ring Holder",
-        "Exclude", "Accessory"
-    ),
 
     # Genuine smartphones with bundled accessories must still pass
     (
@@ -1031,6 +1095,12 @@ CLASSIFICATION_TESTS = [
     (
         "Samsung Galaxy M33 5G with Travel Adapter",
         "Keep", "Smartphone"
+    ),
+
+    # Manual review
+    (
+        "Unknown electronic gadget XYZ",
+        "Review", "Uncertain product type"
     ),
 ]
 
@@ -1184,16 +1254,16 @@ def build_catalogue_row(row, source_index, category, brand):
         "brand": brand,
         "model": "",
         "processor": "",
-"ram": (
-    extract_smartphone_ram(original_name)
-    if category == "Smartphone"
-    else ""
-),
-"storage": (
-    extract_smartphone_storage(original_name)
-    if category == "Smartphone"
-    else ""
-),
+        "ram": (
+            extract_smartphone_ram(original_name)
+            if category == "Smartphone"
+            else ""
+        ),
+        "storage": (
+            extract_smartphone_storage(original_name)
+            if category == "Smartphone"
+            else ""
+        ),
         "display": "",
         "graphics": "",
         "operating_system": "",
@@ -1319,7 +1389,7 @@ def main():
     print("       SHOPMATE AI - ELECTRONICS CLEANER")
     print("==========================================\n")
 
-    # Tests run before processing the dataset.
+    # Run tests before processing the dataset.
     run_classification_tests()
 
     if not INPUT_FILE.exists():
