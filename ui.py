@@ -61,7 +61,10 @@ def generate_llm_response(prompt, system_instruction=None):
         )
 
     except Exception as error:
-        print(f"Groq LLM error: {error}")
+        # Keep the detailed error in server logs, not in the user interface.
+        print(
+            f"Groq LLM error: {type(error).__name__}: {error}"
+        )
         return None
 
 
@@ -123,100 +126,47 @@ def _prepare_products_for_llm(products):
 
 
 def generate_product_explanation(prompt, products):
-    """
-    Asks Groq to explain recommendations using only
-    the products returned by the Python recommendation engine.
-    """
+    """Ask Groq to explain only the catalogue products actually returned."""
+    if not products:
+        return "I couldn't find a matching product in the current catalogue."
 
-    product_data = _prepare_products_for_llm(products)
-
-    system_instruction = """
-You are ShopMate AI, an intelligent e-commerce shopping assistant.
-
-Your task is to explain product recommendations to the user.
-
-STRICT RULES:
-
-1. Use only the product information supplied in the user message.
-2. Never invent product names, prices, specifications, ratings,
-   availability, features, or review counts.
-3. Do not modify or replace the products selected by the
-   application's recommendation engine.
-4. If a specification is unavailable, do not guess it.
-5. Clearly distinguish catalogue prices from verified current prices.
-6. Do not describe catalogue prices as live or verified prices.
-7. Explain why the returned products may suit the user's requirements.
-8. Keep the response concise, natural, and useful.
-9. You may compare the supplied products using their actual data.
-10. Do not recommend products that are not in the supplied data.
-
-The Python recommendation engine is responsible for product
-filtering and ranking. You are responsible only for explaining
-the returned results.
-"""
-
-    explanation_prompt = f"""
-The user asked:
-
-{prompt}
-
-The Python recommendation engine returned these products:
-
-{json.dumps(product_data, indent=2, ensure_ascii=False, default=str)}
-
-Explain these recommendations to the user.
-
-Mention relevant differences between the products when useful.
-Do not repeat every specification because the product cards
-will display the detailed information separately.
-"""
-
-    return generate_llm_response(
-        explanation_prompt,
-        system_instruction=system_instruction,
+    catalogue_data = _prepare_products_for_llm(products)
+    instruction = (
+        "You are ShopMate AI, a conversational electronics shopping assistant. "
+        "Explain the supplied catalogue results naturally and help the user "
+        "understand why they may fit the request. You MUST use only the "
+        "provided product data. Do not invent products, specifications, "
+        "ratings, review counts, prices, battery claims, performance claims, "
+        "or availability. Do not claim a product is the best unless the "
+        "provided data supports that. Mention that prices are catalogue "
+        "prices and are not live verified when the data says so. Keep the "
+        "answer concise, conversational, and useful. Do not repeat every "
+        "field because the product cards already show specifications. "
+        "If information is missing, do not guess."
     )
+    request = (
+        f"User request: {prompt}\n\n"
+        "The following are the exact products selected by the Python "
+        "recommendation engine. Explain these products only:\n"
+        + json.dumps(catalogue_data, ensure_ascii=False)
+    )
+    answer = generate_llm_response(request, system_instruction=instruction)
+    return answer or "I've found these catalogue matches. Their available specifications and prices are shown on the product cards below."
 
 
 def generate_comparison_explanation(prompt, products):
-    """
-    Generates a comparison summary using actual catalogue data.
-    """
-
-    product_data = _prepare_products_for_llm(products)
-
-    system_instruction = """
-You are ShopMate AI, an e-commerce product comparison assistant.
-
-Compare only the products supplied in the user's message.
-
-Rules:
-- Never invent specifications, prices, ratings, or features.
-- Never assume a missing specification.
-- Clearly identify unavailable information.
-- Do not claim that catalogue prices are live verified prices.
-- Explain meaningful differences using the supplied information.
-- Do not declare a universal winner.
-- If one product is better for a particular use case, explain why
-  using only the available product data.
-- Keep the comparison concise and easy to understand.
-"""
-
-    comparison_prompt = f"""
-The user requested:
-
-{prompt}
-
-Compare these actual catalogue products:
-
-{json.dumps(product_data, indent=2, ensure_ascii=False, default=str)}
-
-Explain the most important differences and which product may
-be more suitable for different needs.
-"""
-
-    return generate_llm_response(
-        comparison_prompt,
-        system_instruction=system_instruction,
+    """Keep comparison narration factual; the comparison table has the data."""
+    if len(products) < 2:
+        return "I need at least two matching catalogue products to compare."
+    names = [
+        _clean_product_value(product.get("name")) or "Unnamed product"
+        for product in products
+    ]
+    return (
+        "Here is a side-by-side comparison of the catalogue products: "
+        + ", ".join(f"**{name}**" for name in names)
+        + ". The table below shows the available specifications; missing "
+          "details are marked as not available."
     )
 
 
@@ -381,6 +331,54 @@ def extract_budget(prompt):
     )
 
 
+def extract_requested_count(prompt, default=2, maximum=10):
+    """Extract how many products the user explicitly requested.
+
+    Supports examples such as "only 2", "top 2", "suggest 2 laptops",
+    "2 products", and number words from one to ten.
+    Defaults to the top 2 products when the user does not specify a count.
+    """
+    query = prompt.lower()
+
+    number_words = {
+        "one": 1,
+        "two": 2,
+        "three": 3,
+        "four": 4,
+        "five": 5,
+        "six": 6,
+        "seven": 7,
+        "eight": 8,
+        "nine": 9,
+        "ten": 10,
+    }
+
+    number_pattern = r"(?<!\w)(\d{1,2})(?!\w)"
+    word_pattern = r"(?<!\w)(one|two|three|four|five|six|seven|eight|nine|ten)(?!\w)"
+
+    # Prefer a number close to a product-count phrase so budget amounts
+    # such as ₹50,000 are not mistaken for the requested result count.
+    count_patterns = [
+        rf"\b(?:only|just|top|best|show|suggest|recommend|give me|find)\s+{number_pattern}",
+        rf"{number_pattern}\s+(?:products?|recommendations?|options?|laptops?|phones?|smartphones?|headphones?|earbuds?)\b",
+        rf"\b(?:only|just|top|best|show|suggest|recommend|give me|find)\s+{word_pattern}",
+        rf"\b{word_pattern}\s+(?:products?|recommendations?|options?|laptops?|phones?|smartphones?|headphones?|earbuds?)\b",
+    ]
+
+    for index, pattern in enumerate(count_patterns):
+        match = re.search(pattern, query, re.IGNORECASE)
+        if not match:
+            continue
+
+        raw_count = match.group(1).lower()
+        count = int(raw_count) if raw_count.isdigit() else number_words[raw_count]
+
+        if count > 0:
+            return min(count, maximum)
+
+    return default
+
+
 def extract_category(prompt):
     query = prompt.lower()
 
@@ -428,7 +426,7 @@ def is_greeting(prompt):
     query = prompt.lower().strip()
     query = re.sub(r"[!.?,]+$", "", query)
 
-    return query in {
+    if query in {
         "hi",
         "hello",
         "hey",
@@ -436,21 +434,56 @@ def is_greeting(prompt):
         "good afternoon",
         "good evening",
         "how are you",
-    }
+    }:
+        return True
+
+    # Treat common greeting follow-ups as greetings too, without
+    # classifying messages that contain an actual shopping request.
+    return bool(
+        re.fullmatch(
+            r"(?:hi|hello|hey)\s+(?:there\s+)?how are you",
+            query,
+        )
+    )
+
+
+def is_general_knowledge_question(prompt):
+    """Identify common technical questions that are not product comparisons."""
+    query = prompt.lower().strip()
+
+    technical_terms = (
+        "ram", "storage", "ssd", "hdd", "processor", "cpu",
+        "gpu", "graphics card", "refresh rate", "resolution",
+        "battery", "bluetooth", "wifi", "wi-fi", "operating system",
+        "amoled", "oled", "lcd", "cache", "rom",
+    )
+
+    asks_difference = bool(
+        re.search(r"\b(what is the difference|difference between|"
+                    r"explain the difference|how does .* differ)\b", query)
+    )
+
+    return asks_difference and any(term in query for term in technical_terms)
 
 
 def is_comparison_request(prompt):
+    """Return True for product comparisons, not general technical questions."""
     query = prompt.lower()
 
-    return any(
-        word in query
-        for word in [
-            "compare",
-            "comparison",
-            "difference between",
-            "which is better",
-            "side by side",
-        ]
+    if is_general_knowledge_question(prompt):
+        return False
+
+    if re.search(r"\b(compare|comparison|side[- ]by[- ]side)\b", query):
+        return True
+
+    product_context = bool(
+        extract_category(prompt)
+        or extract_brand(prompt)
+        or re.search(r"\b(product|model|device|laptop|phone)\b", query)
+    )
+
+    return product_context and bool(
+        re.search(r"\b(difference between|which is better)\b", query)
     )
 
 
@@ -484,99 +517,218 @@ def _get_product_price_for_filter(product):
     return None
 
 
+def _prioritize_brand_diversity(results, requested_count):
+    """Prefer different brands among the first recommendations.
+
+    The recommendation engine's relevance order is preserved within each
+    brand. If the catalogue has too few distinct brands, remaining products
+    are appended in their original ranking order.
+    """
+    if results is None or results.empty or requested_count <= 1:
+        return results
+
+    if "brand" not in results.columns:
+        return results
+
+    selected_indices = []
+    seen_brands = set()
+
+    # First pass: best-ranked product from each available brand.
+    for index, row in results.iterrows():
+        brand = _clean_product_value(row.get("brand")).casefold()
+        if brand and brand not in seen_brands:
+            selected_indices.append(index)
+            seen_brands.add(brand)
+            if len(selected_indices) >= requested_count:
+                break
+
+    # Second pass: fill remaining slots with the original ranked results.
+    if len(selected_indices) < requested_count:
+        for index in results.index:
+            if index not in selected_indices:
+                selected_indices.append(index)
+                if len(selected_indices) >= requested_count:
+                    break
+
+    return results.loc[selected_indices]
+
+
+# ==========================================
+# LLM CONVERSATION UNDERSTANDING
+# ==========================================
+
+def interpret_user_message(prompt):
+    """Use Groq to classify the message and extract shopping requirements.
+
+    The LLM decides whether the user is shopping, comparing, chatting, or
+    asking a general question. Python still validates and executes filters.
+    """
+    service = load_product_service()
+    catalogue = service.get_products(limit=10000)
+    categories = sorted(
+        catalogue["category"].dropna().astype(str).unique().tolist()
+    ) if "category" in catalogue.columns else [
+        "Laptop", "Smartphone", "Headphones", "Earbuds"
+    ]
+    brands = sorted(
+        catalogue["brand"].dropna().astype(str).unique().tolist()
+    ) if "brand" in catalogue.columns else []
+
+    context = {
+        "previous_category": st.session_state.get("last_category"),
+        "previous_budget_max_inr": st.session_state.get("last_budget"),
+        "previous_budget_min_inr": st.session_state.get("last_min_budget"),
+        "previous_brand": st.session_state.get("last_brand"),
+        "previous_recommendation_ids": st.session_state.get(
+            "last_recommendations", []
+        ),
+    }
+
+    instruction = (
+        "You are the intent and requirement parser for ShopMate AI. "
+        "Return ONLY one valid JSON object, with no markdown and no prose. "
+        "Classify the user's CURRENT message using the conversation context. "
+        "Valid intent values: shopping, comparison, general, greeting, "
+        "clarification. Output these keys: intent, category, brand, "
+        "min_budget_inr, max_budget_inr, requested_count, is_follow_up, "
+        "search_query. category must be one of the supplied catalogue "
+        "categories or null. brand must be an exact available catalogue "
+        "brand or null. Numeric budget values must be numbers in INR, not "
+        "strings; use null when absent. requested_count must be an integer "
+        "from 1 to 10 or null. is_follow_up is a boolean. search_query is "
+        "a concise search phrase retaining product requirements and use case. "
+        "IMPORTANT: a general question such as 'what is day and moon', "
+        "'what is the moon', or 'explain photosynthesis' is general, NOT "
+        "shopping, even if the previous conversation was about laptops. "
+        "Only carry over a previous category or budget when the current "
+        "message clearly refers to the previous shopping search, such as "
+        "'show cheaper ones', 'what about HP', or 'show top 2'. A new, "
+        "unrelated question must not inherit old shopping filters. "
+        "A product request without a count has requested_count null; the "
+        "application will use its default of two. If the user asks a "
+        "comparison, use comparison intent. Do not treat general knowledge "
+        "questions about technical concepts as product comparisons. "
+        "Do not infer a budget or specification that the user did not state."
+    )
+
+    request = (
+        f"Available categories: {json.dumps(categories)}\n"
+        f"Available brands: {json.dumps(brands)}\n"
+        f"Current shopping context: {json.dumps(context)}\n"
+        f"Current user message: {prompt}\n\n"
+        "Return the required JSON object now."
+    )
+    raw = generate_llm_response(request, system_instruction=instruction)
+    if not raw:
+        return None
+
+    raw = raw.strip()
+    raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE)
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        match = re.search(r"\{.*\}", raw, flags=re.DOTALL)
+        if not match:
+            return None
+        try:
+            data = json.loads(match.group(0))
+        except json.JSONDecodeError:
+            return None
+
+    if not isinstance(data, dict):
+        return None
+
+    allowed_intents = {"shopping", "comparison", "general", "greeting", "clarification"}
+    intent = str(data.get("intent", "general")).lower().strip()
+    if intent not in allowed_intents:
+        intent = "general"
+    data["intent"] = intent
+
+    category = data.get("category")
+    category_lookup = {str(value).casefold(): value for value in categories}
+    data["category"] = category_lookup.get(str(category).casefold()) if category else None
+
+    brand = data.get("brand")
+    brand_lookup = {str(value).casefold(): value for value in brands}
+    data["brand"] = brand_lookup.get(str(brand).casefold()) if brand else None
+
+    for key in ("min_budget_inr", "max_budget_inr"):
+        value = data.get(key)
+        try:
+            data[key] = float(value) if value is not None else None
+            if data[key] is not None and data[key] <= 0:
+                data[key] = None
+        except (TypeError, ValueError):
+            data[key] = None
+
+    try:
+        count = int(data.get("requested_count"))
+        data["requested_count"] = max(1, min(count, 10))
+    except (TypeError, ValueError):
+        data["requested_count"] = 2
+
+    data["is_follow_up"] = bool(data.get("is_follow_up", False))
+    data["search_query"] = str(data.get("search_query") or prompt).strip()
+    return data
+
+
 # ==========================================
 # RECOMMENDATION SEARCH
 # ==========================================
 
-def get_recommendations(prompt):
-    previous_category = st.session_state.get("last_category")
-    previous_budget = st.session_state.get("last_budget")
-    previous_min_budget = st.session_state.get("last_min_budget")
-    previous_brand = st.session_state.get("last_brand")
+def get_recommendations(prompt, intent_data=None):
+    """Retrieve products using requirements interpreted by Groq."""
+    intent_data = intent_data or {}
+    follow_up = bool(intent_data.get("is_follow_up"))
 
-    detected_category = extract_category(prompt)
-    detected_budget = extract_budget(prompt)
+    previous_category = st.session_state.get("last_category") if follow_up else None
+    previous_budget = st.session_state.get("last_budget") if follow_up else None
+    previous_min_budget = st.session_state.get("last_min_budget") if follow_up else None
+    previous_brand = st.session_state.get("last_brand") if follow_up else None
 
-    detected_min_budget, detected_max_budget = extract_budget_range(
-        prompt
-    )
+    category = intent_data.get("category") or previous_category
+    budget = intent_data.get("max_budget_inr")
+    if budget is None:
+        budget = previous_budget
+    minimum_budget = intent_data.get("min_budget_inr")
+    if minimum_budget is None:
+        minimum_budget = previous_min_budget
+    brand = intent_data.get("brand") or previous_brand
 
-    detected_brand = extract_brand(prompt)
+    requested_count = intent_data.get("requested_count") or 2
+    requested_count = max(1, min(int(requested_count), 10))
 
-    # A new category starts a fresh filter context.
-    if detected_category:
-        previous_budget = None
-        previous_min_budget = None
-        previous_brand = None
-
-    category = detected_category or previous_category
-
-    budget = (
-        detected_budget
-        if detected_budget is not None
-        else previous_budget
-    )
-
-    minimum_budget = (
-        detected_min_budget
-        if detected_min_budget is not None
-        else previous_min_budget
-    )
-
-    brand = detected_brand or previous_brand
-
-    # Store conversation context.
+    # Persist only the active shopping context. General questions never call
+    # this function, so they cannot accidentally inherit or overwrite it.
     st.session_state.last_category = category
     st.session_state.last_budget = budget
     st.session_state.last_min_budget = minimum_budget
     st.session_state.last_brand = brand
 
     service = load_product_service()
-
-    # Retrieve a larger candidate set when a minimum budget exists.
-    requested_count = 300 if minimum_budget is not None else 10
-
     results = service.get_recommendations(
-        query=prompt,
+        query=intent_data.get("search_query") or prompt,
         category=category,
         brand=brand,
         budget_inr=budget,
-        top_k=requested_count,
+        top_k=300,
     )
 
-    # Apply the minimum budget after ProductService applies
-    # the maximum budget.
     if minimum_budget is not None and not results.empty:
         results = results.copy()
-
         results["_filter_price"] = results.apply(
-            lambda row: _get_product_price_for_filter(
-                row.to_dict()
-            ),
+            lambda row: _get_product_price_for_filter(row.to_dict()),
             axis=1,
         )
-
         results = results[
             results["_filter_price"].notna()
             & (results["_filter_price"] >= minimum_budget)
-        ]
+        ].drop(columns=["_filter_price"], errors="ignore")
 
-        results = results.drop(
-            columns=["_filter_price"],
-            errors="ignore",
-        )
-
-        results = results.head(10)
-
-    products = results.to_dict(orient="records")
-
-    return (
-        products,
-        category,
-        budget,
-        brand,
-        minimum_budget,
-    )
+    # Keep the recommendation engine's relevance ranking intact. Do not
+    # reorder its best matches merely to force brand diversity.
+    products = results.head(requested_count).to_dict(orient="records")
+    return products, category, budget, brand, minimum_budget
 
 
 # ==========================================
@@ -584,71 +736,77 @@ def get_recommendations(prompt):
 # ==========================================
 
 def find_comparison_products(prompt):
+    """Find only products relevant to the explicit comparison request.
+
+    Previous recommendations are reused only when the user explicitly
+    refers to them (for example, "compare these products").
+    """
     query = prompt.lower()
     service = load_product_service()
 
-    previous_ids = st.session_state.get(
-        "last_recommendations",
-        [],
+    refers_to_previous = bool(
+        re.search(
+            r"\b(these|those|them|above products|previous products|"
+            r"recommended products)\b",
+            query,
+        )
     )
 
-    products = []
+    if refers_to_previous:
+        previous_ids = st.session_state.get("last_recommendations", [])
+        previous_products = []
 
-    for product_id in previous_ids:
-        product = service.get_product_by_id(product_id)
+        for product_id in previous_ids:
+            product = service.get_product_by_id(product_id)
+            if product:
+                previous_products.append(product)
 
-        if product:
-            products.append(product)
+        if len(previous_products) >= 2:
+            return previous_products[:3]
 
     catalogue = service.get_products(limit=7908)
+    catalogue_records = catalogue.to_dict(orient="records")
 
+    # Prefer exact catalogue product names mentioned by the user.
     named_products = []
-
-    for product in catalogue.to_dict(orient="records"):
-        name = str(product.get("name", "")).lower()
-
-        if name and name in query:
+    for product in catalogue_records:
+        name = str(product.get("name", "")).strip()
+        if name and name.lower() in query:
             named_products.append(product)
 
     if len(named_products) >= 2:
         return named_products[:3]
 
+    # Match brands mentioned in the request against actual catalogue brands.
     available_brands = (
-        catalogue["brand"]
-        .dropna()
-        .astype(str)
-        .unique()
+        catalogue["brand"].dropna().astype(str).unique()
+        if "brand" in catalogue.columns else []
     )
-
     matched_brands = [
-        brand
-        for brand in sorted(
-            available_brands,
-            key=len,
-            reverse=True,
-        )
-        if brand.lower() in query
+        brand for brand in sorted(available_brands, key=len, reverse=True)
+        if re.search(rf"(?<!\w){re.escape(brand.lower())}(?!\w)", query)
     ]
+
+    comparison_category = (
+        extract_category(prompt)
+        or st.session_state.get("last_category")
+    )
 
     if len(matched_brands) >= 2:
         brand_products = []
-
-        for brand in matched_brands:
+        for brand in matched_brands[:3]:
             matches = service.get_products(
                 brand=brand,
-                category=st.session_state.get("last_category"),
+                category=comparison_category,
                 limit=1,
             )
-
             if not matches.empty:
-                brand_products.append(
-                    matches.iloc[0].to_dict()
-                )
+                brand_products.append(matches.iloc[0].to_dict())
 
-        if len(brand_products) >= 2:
-            return brand_products[:3]
+        # Do not silently substitute products from an earlier search.
+        return brand_products if len(brand_products) >= 2 else []
 
-    return products[:3]
+    return []
 
 
 # ==========================================
@@ -858,7 +1016,7 @@ def render_comparison(products):
         ("Graphics", "graphics"),
         ("Display", "display"),
         ("Operating System", "operating_system"),
-        ("Availability", "availability"),
+        ("Availability", "in_stock"),
     ]
 
     rows = []
@@ -877,6 +1035,15 @@ def render_comparison(products):
                 )
 
                 value = f"{value} ({price_label})"
+
+            elif key == "in_stock":
+                stock_value = product.get("in_stock")
+                if stock_value is True or str(stock_value).lower() == "true":
+                    value = "In stock"
+                elif stock_value is False or str(stock_value).lower() == "false":
+                    value = "Out of stock"
+                else:
+                    value = "Not available"
 
             else:
                 value = _clean_product_value(
@@ -971,276 +1138,126 @@ def render_header():
 
 def process_prompt(prompt):
     prompt = prompt.strip()
-
     if not prompt:
         return
 
-    st.session_state.messages.append({
-        "role": "user",
-        "content": prompt,
-    })
+    st.session_state.messages.append({"role": "user", "content": prompt})
 
-    # --------------------------------------
-    # GREETING HANDLING WITH GROQ
-    # --------------------------------------
-
-    if is_greeting(prompt):
+    # Groq interprets every new message before the application chooses a path.
+    intent_data = interpret_user_message(prompt)
+    if not intent_data:
         response = generate_llm_response(
-            prompt=(
-                f"The user greeted you with: {prompt}\n\n"
-                "Respond naturally as ShopMate AI. Briefly introduce "
-                "yourself and explain that you can help with laptops, "
-                "smartphones, headphones, and earbuds."
-            )
-        )
-
-        if not response:
-            response = (
-                "Hello! Welcome to ShopMate AI.\n\n"
-                "I can help you explore laptops, smartphones, "
-                "headphones and earbuds. Tell me what you're "
-                "looking for, your budget and what matters most to you!"
-            )
-
-        st.session_state.messages.append({
-            "role": "assistant",
-            "content": response,
-        })
-
-        return
-
-    # --------------------------------------
-    # CURRENCY VALIDATION
-    # --------------------------------------
-
-    currency = extract_currency(prompt)
-
-    if currency != "INR":
-        st.session_state.messages.append({
-            "role": "assistant",
-            "content": (
-                f"I detected your budget in {currency}, but ShopMate AI "
-                "currently supports INR budgets only. Please enter your "
-                "budget in Indian Rupees (₹), for example: "
-                "'Suggest a laptop under ₹50,000'."
+            prompt,
+            system_instruction=(
+                "You are ShopMate AI. Respond naturally to the user's latest "
+                "message. If it is unclear whether they want a product search, "
+                "ask one short clarifying question. Do not claim to have "
+                "searched the catalogue unless a search was performed."
             ),
-        })
-
+        ) or "I didn't quite understand that. Could you rephrase what you'd like help with?"
+        st.session_state.messages.append({"role": "assistant", "content": response})
         return
 
-    # --------------------------------------
-    # PRODUCT COMPARISON
-    # --------------------------------------
+    intent = intent_data["intent"]
 
-    if is_comparison_request(prompt):
+    # A new non-shopping topic must not reuse the previous product category.
+    if intent in {"general", "greeting", "clarification"}:
+        response = generate_llm_response(
+            prompt,
+            system_instruction=(
+                "You are ShopMate AI, a friendly and capable conversational "
+                "assistant. Answer the user's actual question directly and "
+                "naturally. Do not force the conversation back to shopping. "
+                "Do not claim to have searched products. If a question is "
+                "ambiguous, ask one concise clarification."
+            ),
+        ) or "I'm here to help. Could you tell me a little more about what you mean?"
+        st.session_state.last_category = None
+        st.session_state.last_budget = None
+        st.session_state.last_min_budget = None
+        st.session_state.last_brand = None
+        st.session_state.messages.append({"role": "assistant", "content": response})
+        return
+
+    if intent == "comparison":
         products = find_comparison_products(prompt)
-
         if len(products) >= 2:
-            explanation = generate_comparison_explanation(
-                prompt,
-                products,
-            )
-
-            if not explanation:
-                explanation = (
-                    "Here is the side-by-side comparison "
-                    "you requested:"
-                )
-
+            explanation = generate_llm_response(
+                "Compare only these exact catalogue products. Explain the "
+                "meaningful differences and say when data is missing. Do not "
+                "invent any facts. User request: " + prompt + "\nCatalogue data: "
+                + json.dumps(_prepare_products_for_llm(products), ensure_ascii=False),
+                system_instruction=(
+                    "You are ShopMate AI. Compare only the supplied catalogue "
+                    "records. Do not add outside specifications, prices, "
+                    "ratings, or performance claims. Be concise and explain "
+                    "which product fits which stated priority only when the "
+                    "provided data supports it."
+                ),
+            ) or "Here is the side-by-side comparison of the catalogue products."
             st.session_state.messages.append({
                 "role": "assistant",
                 "content": explanation,
                 "comparison_products": products,
             })
-
         else:
             response = generate_llm_response(
-                prompt=(
-                    f"The user wants a product comparison: {prompt}\n\n"
-                    "No two matching products could be identified. "
-                    "Ask the user to mention two product names or "
-                    "first request product recommendations."
-                )
-            )
-
-            if not response:
-                response = (
-                    "Sure! Which products would you like me to compare? "
-                    "You can mention two or more product names, or first "
-                    "ask me to find some products."
-                )
-
-            st.session_state.messages.append({
-                "role": "assistant",
-                "content": response,
-            })
-
+                prompt,
+                system_instruction=(
+                    "The user wants to compare products, but the catalogue "
+                    "matcher could not identify two exact products. Ask them "
+                    "to name the two products, or ask whether they want you "
+                    "to find options first."
+                ),
+            ) or "Which two products would you like me to compare?"
+            st.session_state.messages.append({"role": "assistant", "content": response})
         return
 
-    # --------------------------------------
-    # SHOPPING INTENT DETECTION
-    # --------------------------------------
-
-    category = extract_category(prompt)
-    budget = extract_budget(prompt)
-    minimum_budget, maximum_budget = extract_budget_range(prompt)
-    brand = extract_brand(prompt)
-
-    shopping_context = (
-        category
-        or budget is not None
-        or brand
-        or st.session_state.get("last_category")
+    # Shopping request: only the interpreted structured requirements reach
+    # the catalogue engine. Product selection remains deterministic in Python.
+    products, category, budget, brand, minimum_budget = get_recommendations(
+        prompt, intent_data
     )
-
-    shopping_words = [
-        "find",
-        "show",
-        "recommend",
-        "suggest",
-        "need",
-        "want",
-        "buy",
-        "best",
-        "looking for",
-        "search",
-        "product",
-    ]
-
-    has_shopping_intent = any(
-        word in prompt.lower()
-        for word in shopping_words
-    )
-
-    # --------------------------------------
-    # GENERAL CONVERSATION WITH GROQ
-    # --------------------------------------
-
-    if not shopping_context and not has_shopping_intent:
-        response = generate_llm_response(
-            prompt=(
-                f"The user said: {prompt}\n\n"
-                "Respond naturally and helpfully as ShopMate AI. "
-                "You can answer general conversational questions, "
-                "but guide the conversation toward finding suitable "
-                "electronics when appropriate. Do not claim to have "
-                "searched the product catalogue."
-            )
-        )
-
-        if not response:
-            response = (
-                "I'm your shopping assistant!\n\n"
-                "Tell me what you're shopping for and I'll help "
-                "you explore suitable products. You can ask questions "
-                "naturally, just like talking to an AI assistant."
-            )
-
-        st.session_state.messages.append({
-            "role": "assistant",
-            "content": response,
-        })
-
-        return
-
-    # --------------------------------------
-    # PYTHON RECOMMENDATION ENGINE
-    # --------------------------------------
-
-    (
-        products,
-        category,
-        budget,
-        brand,
-        minimum_budget,
-    ) = get_recommendations(prompt)
-
-    product_ids = [
-        product["product_id"]
-        for product in products
+    st.session_state.last_recommendations = [
+        product.get("product_id") for product in products
         if product.get("product_id")
     ]
 
-    st.session_state.last_recommendations = product_ids
-
-    # --------------------------------------
-    # PRODUCTS FOUND
-    # --------------------------------------
-
     if products:
-        # Groq explains the real results.
-        explanation = generate_product_explanation(
-            prompt,
-            products,
-        )
-
-        # Deterministic fallback if Groq is unavailable.
-        if not explanation:
-            explanation = (
-                f"I found **{len(products)} matching product(s)** "
-                "in our electronics catalogue."
-            )
-
-        response = (
-            f"I found **{len(products)} matching product(s)** "
-            "in our electronics catalogue.\n\n"
-            f"**Category:** {category or 'All categories'}\n\n"
-        )
-
+        explanation = generate_product_explanation(prompt, products)
+        response = f"I found **{len(products)} matching product(s)** in the catalogue.\n\n"
+        if category:
+            response += f"**Category:** {category}\n\n"
         if minimum_budget is not None and budget is not None:
-            response += (
-                f"**Budget range:** INR {minimum_budget:,.0f} "
-                f"– INR {budget:,.0f}\n\n"
-            )
-
+            response += f"**Budget range:** ₹{minimum_budget:,.0f} – ₹{budget:,.0f}\n\n"
         elif budget is not None:
-            response += (
-                f"**Maximum / target budget:** INR {budget:,.0f}\n\n"
-            )
-
+            response += f"**Maximum budget:** ₹{budget:,.0f}\n\n"
         if brand:
             response += f"**Brand:** {brand}\n\n"
-
-        response += explanation
-        response += "\n\nHere are the recommended products:"
-
+        response += explanation + "\n\nHere are the recommended products:"
         st.session_state.messages.append({
-            "role": "assistant",
-            "content": response,
-            "products": products,
+            "role": "assistant", "content": response, "products": products,
         })
-
-    # --------------------------------------
-    # NO PRODUCTS FOUND
-    # --------------------------------------
-
     else:
-        response = (
-            "I couldn't find products matching your current "
-            "requirements in the catalogue.\n\n"
-        )
-
-        if minimum_budget is not None and budget is not None:
-            response += (
-                f"No matching products were found in the budget range "
-                f"INR {minimum_budget:,.0f} – INR {budget:,.0f}.\n\n"
-            )
-
-        elif budget is not None:
-            response += (
-                f"No matching products with an eligible INR price "
-                f"were found within your budget of INR {budget:,.0f}.\n\n"
-            )
-
-        response += (
-            "You can try adjusting your budget, changing the brand, "
-            "or exploring another category."
-        )
-
-        st.session_state.messages.append({
-            "role": "assistant",
-            "content": response,
-        })
+        response = generate_llm_response(
+            "The catalogue search returned zero products for this request. "
+            "Explain that no matching catalogue items were found, mention "
+            "the applied filters, and ask one useful question or suggest a "
+            "reasonable way to broaden the search. Do not claim that other "
+            "products exist.\nUser request: " + prompt +
+            "\nApplied filters: " + json.dumps({
+                "category": category,
+                "brand": brand,
+                "min_budget_inr": minimum_budget,
+                "max_budget_inr": budget,
+            }),
+            system_instruction=(
+                "You are ShopMate AI. Be transparent that the local catalogue "
+                "search returned no results. Never invent products or claim "
+                "to have searched external stores."
+            ),
+        ) or "I couldn't find a matching product in the current catalogue. Would you like to adjust the budget or category?"
+        st.session_state.messages.append({"role": "assistant", "content": response})
 
 
 # ==========================================
@@ -1363,10 +1380,10 @@ def render_about():
     )
 
     st.info(
-        "Groq handles conversational responses and product explanations. "
-        "The Python recommendation engine handles catalogue filtering "
-        "and product ranking. The current version uses a local product "
-        "catalogue; MongoDB integration is not connected yet."
+        "Groq interprets natural-language messages, identifies shopping "
+        "requirements, and explains results. The Python recommendation "
+        "engine performs catalogue filtering and ranking. Product facts "
+        "shown to the assistant come from the local catalogue."
     )
 
 
