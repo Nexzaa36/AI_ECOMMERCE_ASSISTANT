@@ -1,4 +1,8 @@
+
 import pandas as pd
+
+import pandas as pd
+
 import pytest
 
 from recommendation import ProductRecommender
@@ -408,4 +412,8 @@ def test_programming_suitability_uses_storage():
         0.80, 0.80, 1.00
     )
 
+
     assert strong_storage > weak_storage
+
+    assert strong_storage > weak_storage
+

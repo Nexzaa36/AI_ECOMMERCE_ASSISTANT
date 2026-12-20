@@ -1,4 +1,9 @@
+
 # Python
+
+
+# Python cache
+
 __pycache__/
 *.py[cod]
 *.pyo
@@ -30,7 +35,10 @@ desktop.ini
 # Project-specific files
 ROADMAP.txt
 information.txt
+
 data/raw/
+
+
 
 # Python build artifacts
 build/
