@@ -1,33 +1,8 @@
-
-<<<<<<< HEAD
 # Python
-=======
-# Python cache
->>>>>>> backup/local-initial
 __pycache__/
 *.py[cod]
 *.pyo
 
-<<<<<<< HEAD
-# Virtual environment
-venv/
-.env
-
-# IDE
-.vscode/
-
-# Testing
-.pytest_cache/
-.coverage
-
-# OS
-.DS_Store
-Thumbs.db
-
-ROADMAP.txt
-# Raw datasets
-data/raw/
-=======
 # Virtual environments
 venv/
 .venv/
@@ -55,7 +30,7 @@ desktop.ini
 # Project-specific files
 ROADMAP.txt
 information.txt
-
+data/raw/
 
 # Python build artifacts
 build/
@@ -74,4 +49,3 @@ data/processed/electronics_quality_report.txt
 
 # Streamlit
 .streamlit/secrets.toml
->>>>>>> backup/local-initial

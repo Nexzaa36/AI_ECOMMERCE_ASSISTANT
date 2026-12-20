@@ -1,14 +1,8 @@
 
 import base64
-<<<<<<< HEAD
-import re
 import html as html_lib
-import streamlit as st
-
-=======
 import json
 import re
-import html as html_lib
 
 import streamlit as st
 
@@ -225,7 +219,6 @@ be more suitable for different needs.
         system_instruction=system_instruction,
     )
 
->>>>>>> backup/local-initial
 
 # ==========================================
 # PAGE CONFIGURATION
@@ -258,7 +251,7 @@ def laptop_image(label, c1, c2, base="#9AA3B5"):
       <rect x='120' y='142' width='60' height='5' rx='2.5' fill='#7C8497'/>
     </svg>
     """
-<<<<<<< HEAD
+
     return "data:image/svg+xml;base64," + base64.b64encode(
         svg.encode()
     ).decode()
@@ -325,24 +318,17 @@ SAMPLE_PRODUCTS = [
         "image": laptop_image("DELL", "#0A84D6", "#06306B"),
     },
 ]
-=======
 
-    return "data:image/svg+xml;base64," + base64.b64encode(
-        svg.encode("utf-8")
-    ).decode("utf-8")
->>>>>>> backup/local-initial
+
 
 
 # ==========================================
 # CHAT / REQUIREMENT HELPERS
 # ==========================================
-
-<<<<<<< HEAD
-def extract_budget(prompt):
-    query = prompt.lower().replace(",", "").replace("₹", "")
+def extract_amount(prompt):
+    query = prompt.lower()
 
     match = re.search(
-        r"(?:under|below|less than|within|budget of|upto|up to)"
         r"\s*(\d+(?:\.\d+)?)\s*(k|thousand|lakh|lakhs)?",
         query,
     )
@@ -359,7 +345,6 @@ def extract_budget(prompt):
         amount *= 100000
 
     return int(amount)
-=======
 def extract_currency(prompt):
     query = prompt.lower()
 
@@ -478,13 +463,12 @@ def extract_budget(prompt):
         match.group(1),
         match.group(2),
     )
->>>>>>> backup/local-initial
+
 
 
 def extract_category(prompt):
     query = prompt.lower()
 
-<<<<<<< HEAD
     if any(word in query for word in [
         "laptop", "notebook", "computer"
     ]):
@@ -500,7 +484,7 @@ def extract_category(prompt):
     ]):
         return "Headphones"
 
-=======
+
     if re.search(r"\b(earbuds?|earphones?)\b", query):
         return "Earbuds"
 
@@ -513,39 +497,27 @@ def extract_category(prompt):
     if re.search(r"\b(smart\s*phones?|mobiles?|phones?)\b", query):
         return "Smartphone"
 
->>>>>>> backup/local-initial
+
     return None
 
 
 def extract_brand(prompt):
     brands = [
-<<<<<<< HEAD
         "Lenovo", "HP", "Dell", "Samsung",
         "Apple", "OnePlus", "Sony", "JBL", "boAt"
-=======
-        "Lenovo",
-        "HP",
-        "Dell",
-        "Samsung",
-        "Apple",
-        "OnePlus",
-        "Sony",
-        "JBL",
-        "boAt",
->>>>>>> backup/local-initial
     ]
 
     query = prompt.lower()
 
     for brand in brands:
-<<<<<<< HEAD
+
         if brand.lower() in query:
-=======
-        if re.search(
+
+         if re.search(
             rf"(?<!\w){re.escape(brand.lower())}(?!\w)",
             query,
         ):
->>>>>>> backup/local-initial
+
             return brand
 
     return None
@@ -556,11 +528,11 @@ def is_greeting(prompt):
     query = re.sub(r"[!.?,]+$", "", query)
 
     return query in {
-<<<<<<< HEAD
+
         "hi", "hello", "hey", "good morning",
         "good afternoon", "good evening",
         "how are you"
-=======
+
         "hi",
         "hello",
         "hey",
@@ -568,14 +540,8 @@ def is_greeting(prompt):
         "good afternoon",
         "good evening",
         "how are you",
->>>>>>> backup/local-initial
     }
 
-
-def is_comparison_request(prompt):
-    query = prompt.lower()
-
-<<<<<<< HEAD
     return any(word in query for word in [
         "compare", "comparison", "difference between",
         "which is better", "side by side"
@@ -652,7 +618,7 @@ def find_comparison_products(prompt):
 
     if len(named) >= 2:
         return named[:3]
-=======
+
     return any(
         word in query
         for word in [
@@ -858,14 +824,13 @@ def find_comparison_products(prompt):
 
         if len(brand_products) >= 2:
             return brand_products[:3]
->>>>>>> backup/local-initial
+
 
     return products[:3]
 
 
 # ==========================================
-<<<<<<< HEAD
-=======
+
 # PRODUCT CARD HELPERS
 # ==========================================
 
@@ -943,12 +908,12 @@ def _format_product_price(product):
 
 
 # ==========================================
->>>>>>> backup/local-initial
+
 # PRODUCT CARD
 # ==========================================
 
 def render_product_card(product):
-<<<<<<< HEAD
+
     features = "".join(
         f"<li>{html_lib.escape(item)}</li>"
         for item in product["features"]
@@ -959,29 +924,7 @@ def render_product_card(product):
 
     html(f"""
     <div class="pcard chat-product-card">
-      <img src="{image}" alt="{name}">
-      <h4>{name}</h4>
-      <div class="price">₹{product['price']:,}</div>
-      <div class="rate">
-        <b>★</b> {product['rating']} ({product['reviews']} reviews)
-      </div>
-      <ul>{features}</ul>
-      <p class="product-description">
-        {html_lib.escape(product['description'])}
-      </p>
-=======
-    name = html_lib.escape(
-        _clean_product_value(product.get("name"))
-        or "Unnamed product"
-    )
-
-    brand = html_lib.escape(
-        _clean_product_value(product.get("brand"))
-    )
-
-    category = html_lib.escape(
-        _clean_product_value(product.get("category"))
-    )
+    """)
 
     description = html_lib.escape(
         _clean_product_value(product.get("description"))
@@ -1067,18 +1010,18 @@ def render_product_card(product):
       <div class="product-category">
         {strength}
       </div>
->>>>>>> backup/local-initial
+
     </div>
     """)
 
 
-<<<<<<< HEAD
-=======
+
+
 # ==========================================
 # PRODUCT COMPARISON
 # ==========================================
 
->>>>>>> backup/local-initial
+
 def render_comparison(products):
     if len(products) < 2:
         st.info(
@@ -1089,7 +1032,7 @@ def render_comparison(products):
 
     st.markdown("#### ⚖️ Product comparison")
 
-<<<<<<< HEAD
+
     rows = []
 
     fields = [
@@ -1100,47 +1043,30 @@ def render_comparison(products):
         ("Processor", "cpu"),
         ("Battery", "battery"),
         ("Rating", "rating"),
-    ]
+    
 
-=======
+
     fields = [
         ("Brand", "brand"),
         ("Category", "category"),
-        ("Price", "price"),
-        ("Processor", "processor"),
-        ("RAM", "ram"),
-        ("Storage", "storage"),
-        ("Graphics", "graphics"),
-        ("Display", "display"),
-        ("Operating System", "operating_system"),
-        ("Availability", "availability"),
-    ]
+# ==========================================
+# PRODUCT COMPARISON
+# ==========================================
+ "operating_system"),
+        ("Availability", "availability"), ]
 
     rows = []
 
->>>>>>> backup/local-initial
+
     for label, key in fields:
         row = {"Specification": label}
 
         for product in products:
-<<<<<<< HEAD
+
             value = product.get(key, "Not available")
 
             if key == "price":
-                value = f"₹{value:,}"
-            elif key == "rating":
-                value = f"⭐ {value}/5"
-
-            row[product["name"]] = value
-=======
-            product_name = _clean_product_value(
-                product.get("name")
-            ) or "Unnamed product"
-
-            if key == "price":
-                value, price_label = _format_product_price(
-                    product
-                )
+                price_label = product.get("price_label", "Not available"        )
 
                 value = f"{value} ({price_label})"
 
@@ -1150,7 +1076,7 @@ def render_comparison(products):
                 ) or "Not available"
 
             row[product_name] = value
->>>>>>> backup/local-initial
+
 
         rows.append(row)
 
@@ -1174,20 +1100,10 @@ def render_sidebar():
           <div class="sub">Product Recommendation Assistant</div>
           <div class="tag">Smarter Shopping. Powered by AI.</div>
         </div>
-        """)
 
         st.divider()
 
-        page = st.radio(
-            "NAVIGATION",
-            ["💬 Chat Assistant", "ℹ️ About Project"],
-            key="page_radio",
-            label_visibility="collapsed",
-        )
 
-        st.divider()
-
-<<<<<<< HEAD
         html('<div class="side-title">Project Status</div>')
         html('<div class="status-warn">🟡 MongoDB: not connected</div>')
         html('<div class="status-warn">🟡 AI: integration pending</div>')
@@ -1199,7 +1115,7 @@ def render_sidebar():
             for key in [
                 "messages", "last_recommendations",
                 "last_category", "last_budget", "last_brand"
-=======
+
         
 
         st.write("")
@@ -1211,12 +1127,11 @@ def render_sidebar():
         ):
             for key in [
                 "messages",
-                "last_recommendations",
                 "last_category",
                 "last_budget",
                 "last_min_budget",
                 "last_brand",
->>>>>>> backup/local-initial
+
             ]:
                 st.session_state.pop(key, None)
 
@@ -1261,7 +1176,7 @@ def process_prompt(prompt):
         "content": prompt,
     })
 
-<<<<<<< HEAD
+
     if is_greeting(prompt):
         st.session_state.messages.append({
             "role": "assistant",
@@ -1274,7 +1189,7 @@ def process_prompt(prompt):
         })
         return
 
-=======
+
     # --------------------------------------
     # GREETING HANDLING WITH GROQ
     # --------------------------------------
@@ -1327,12 +1242,12 @@ def process_prompt(prompt):
     # PRODUCT COMPARISON
     # --------------------------------------
 
->>>>>>> backup/local-initial
+
     if is_comparison_request(prompt):
         products = find_comparison_products(prompt)
 
         if len(products) >= 2:
-<<<<<<< HEAD
+
             st.session_state.messages.append({
                 "role": "assistant",
                 "content": "Here is the side-by-side comparison you requested:",
@@ -1355,7 +1270,6 @@ def process_prompt(prompt):
 
     shopping_context = (
         category or budget or brand
-=======
             explanation = generate_comparison_explanation(
                 prompt,
                 products,
@@ -1410,12 +1324,12 @@ def process_prompt(prompt):
         category
         or budget is not None
         or brand
->>>>>>> backup/local-initial
+
         or st.session_state.get("last_category")
     )
 
     shopping_words = [
-<<<<<<< HEAD
+
         "find", "show", "recommend", "suggest",
         "need", "want", "buy", "best",
         "looking for", "search", "product"
@@ -1495,7 +1409,7 @@ def process_prompt(prompt):
             "role": "assistant",
             "content": response,
             "product_ids": alternative_ids,
-=======
+
         "find",
         "show",
         "recommend",
@@ -1642,7 +1556,7 @@ def process_prompt(prompt):
         st.session_state.messages.append({
             "role": "assistant",
             "content": response,
->>>>>>> backup/local-initial
+
         })
 
 
@@ -1667,11 +1581,11 @@ def render_chat():
         st.session_state.messages = [{
             "role": "assistant",
             "content": (
-<<<<<<< HEAD
+
                 "Hello! 👋 Welcome to ShopMate AI.\n\n"
-=======
+
                 "Hello! Welcome to ShopMate AI.\n\n"
->>>>>>> backup/local-initial
+
                 "I'm here to help you find the right product. "
                 "What are you shopping for today?"
             ),
@@ -1681,7 +1595,7 @@ def render_chat():
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
 
-<<<<<<< HEAD
+
             if message.get("product_ids"):
                 products = [
                     p for p in SAMPLE_PRODUCTS
@@ -1691,7 +1605,7 @@ def render_chat():
                 columns = st.columns(
                     min(len(products), 3)
                 )
-=======
+
             products = message.get("products", [])
 
             if not products and message.get("product_ids"):
@@ -1709,20 +1623,20 @@ def render_chat():
 
             if products:
                 columns = st.columns(min(len(products), 3))
->>>>>>> backup/local-initial
+
 
                 for index, product in enumerate(products):
                     with columns[index % len(columns)]:
                         render_product_card(product)
 
-<<<<<<< HEAD
+
             if message.get("comparison_ids"):
                 products = [
                     p for p in SAMPLE_PRODUCTS
                     if p["id"] in message["comparison_ids"]
                 ]
                 render_comparison(products)
-=======
+
             comparison_products = message.get(
                 "comparison_products",
                 [],
@@ -1746,7 +1660,7 @@ def render_chat():
 
             if comparison_products:
                 render_comparison(comparison_products)
->>>>>>> backup/local-initial
+
 
     prompt = st.chat_input(
         "Ask anything about laptops, smartphones, headphones..."
@@ -1771,7 +1685,7 @@ def render_about():
     )
 
     st.markdown("### Supported product categories")
-<<<<<<< HEAD
+
     st.markdown(
         "- Laptops\n"
         "- Smartphones\n"
@@ -1790,7 +1704,7 @@ def render_about():
     st.info(
         "The current version uses temporary sample data. "
         "Database and LLM integration are planned next."
-=======
+
 
     st.markdown(
         "- Laptops\n"
@@ -1815,7 +1729,7 @@ def render_about():
         "The Python recommendation engine handles catalogue filtering "
         "and product ranking. The current version uses a local product "
         "catalogue; MongoDB integration is not connected yet."
->>>>>>> backup/local-initial
+
     )
 
 
@@ -1828,19 +1742,19 @@ def render_app():
 
     if page == "💬 Chat Assistant":
         render_chat()
-<<<<<<< HEAD
-=======
 
->>>>>>> backup/local-initial
+
+
+
     else:
         render_about()
 
     html("""
     <div class="footer-text">
-<<<<<<< HEAD
+
       ShopMate AI • Built with Python and Streamlit
-=======
+
       ShopMate AI • Built with Python, Streamlit and Groq
->>>>>>> backup/local-initial
+l
     </div>
     """)

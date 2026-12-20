@@ -1,7 +1,4 @@
-<<<<<<< HEAD
-    
-=======
-﻿import pandas as pd
+import pandas as pd
 import pytest
 
 from recommendation import ProductRecommender
@@ -412,4 +409,3 @@ def test_programming_suitability_uses_storage():
     )
 
     assert strong_storage > weak_storage
->>>>>>> backup/local-initial
