@@ -1,0 +1,52 @@
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# IDE
+.vscode/
+.idea/
+
+# Testing and coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Project-specific files
+ROADMAP.txt
+information.txt
+
+
+# Python build artifacts
+build/
+dist/
+*.egg-info/
+
+# Generated processing reports
+data/processed/electronics_excluded.csv
+data/processed/electronics_manual_review.csv
+data/processed/electronics_quality_report.txt
+
+# Temporary files
+*.log
+*.tmp
+*.bak
+
+# Streamlit
+.streamlit/secrets.toml
