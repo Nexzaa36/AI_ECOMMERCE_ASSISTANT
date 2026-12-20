@@ -10,6 +10,7 @@ narwhals==2.31.0
 numpy==2.5.5
 packaging==26.4
 pluggy==1.7.0
+fastapi
 pydantic==2.14.4
 pydantic_core==2.50.5
 Pygments==2.21.0
