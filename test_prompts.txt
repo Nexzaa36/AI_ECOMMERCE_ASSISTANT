@@ -35,3 +35,11 @@ Show me Samsung options only.
 6. Comparison and edge cases
 19. Compare the top 3 laptops for programming.
 20. Find me a gaming laptop with 32GB RAM, RTX 4060, and 1TB SSD.
+
+
+http://localhost:8000/api/chat
+{
+  "prompt": "Show me HP laptops",
+  "category": "Laptop",
+  "history": []
+}

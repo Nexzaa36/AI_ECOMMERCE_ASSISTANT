@@ -27,3 +27,4 @@ python-dotenv
 streamlit
 pandas
 groq==1.7.0
+uvicorn[standard]
